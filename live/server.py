@@ -78,13 +78,16 @@ class Store:
 
 
 def closes_before(date: str) -> list[float]:
-    """前 10 個交易日的日收盤（斷頭日型提早出場要用）；用歷史檔每天最後一筆報價。"""
-    out = []
-    for p in sorted(HIST.glob("*.json")):
-        if p.stem < date:
-            d = json.loads(p.read_text(encoding="utf-8"))
-            out.append(d["p"][-1])
-    return out[-10:]
+    """前 10 個交易日的日收盤（斷頭日型提早出場要用）；用每天最後一筆報價。
+    歷史檔（期交所逐筆）優先；沒有的日子用本機自己存的 live/ticks（只收有跑到收盤的日子）。"""
+    days = {}
+    for folder in (LIVE, HIST):                     # 後讀的 HIST 覆蓋同日的 live
+        for p in folder.glob("*.json"):
+            if p.stem < date:
+                d = json.loads(p.read_text(encoding="utf-8"))
+                if d.get("p"):
+                    days[p.stem] = d["p"][-1]
+    return [days[k] for k in sorted(days)][-10:]
 
 
 # ---------------------------------------------------------------- 報價來源
