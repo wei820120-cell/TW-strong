@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>突破策略A 回測台</title>
+<meta name="claude:search" content="台指期日盤順勢突破策略的回測工具。用期交所微台近月逐筆成交的日盤資料，調整進場時間、加碼口數、停損與移動停利，立刻看到勝率、淨損益、最大回落和每天的進出場。可以上傳期交所每日檔加入新的一天。也叫策略回測器、期貨回測儀表板。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/* 設計方向：交易台的資料紙，冷灰底、單一藍綠強調色；台灣慣例，賺＝紅、賠＝綠。版面：左側參數、右側結果。 */
+:root{
+  --bg:#f3f5f7; --surface:#ffffff; --ink:#13202b; --muted:#5c6b78; --line:#dbe2e8; --accent:#0a6f8c; --accent-soft:#e3f1f5;
+  --gain:#c42d27; --loss:#12814a; --gain-soft:#fbe9e8; --loss-soft:#e4f4ec; --warn:#8a5a00; --warn-soft:#fdf3dc;
+  --font:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0d1319; --surface:#151d25; --ink:#e6edf3; --muted:#92a1af; --line:#26323d; --accent:#4cc0df; --accent-soft:#12303a;
+    --gain:#ff7b72; --loss:#4cc98a; --gain-soft:#3a1c1d; --loss-soft:#122a1f; --warn:#e6b450; --warn-soft:#33290f; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0d1319; --surface:#151d25; --ink:#e6edf3; --muted:#92a1af; --line:#26323d; --accent:#4cc0df; --accent-soft:#12303a;
+  --gain:#ff7b72; --loss:#4cc98a; --gain-soft:#3a1c1d; --loss-soft:#122a1f; --warn:#e6b450; --warn-soft:#33290f; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 var(--font)}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.gain{color:var(--gain)} .loss{color:var(--loss)}
+a{color:var(--accent)}
+header.top{padding:20px 16px 8px;max-width:1280px;margin:0 auto}
+h1{font-size:24px;line-height:1.25;margin:0 0 4px;font-weight:700;text-wrap:balance}
+.sub{color:var(--muted);margin:0;max-width:78ch}
+.wrap{max-width:1280px;margin:0 auto;padding:12px 16px 48px;display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h2{font-size:15px;margin:0 0 10px;font-weight:700}
+.stack{display:flex;flex-direction:column;gap:16px;min-width:0}
+.databar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:13px;color:var(--muted)}
+.databar b{color:var(--ink);font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:5px 12px;cursor:pointer}
+.chip:hover{border-color:var(--accent)}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+fieldset{border:0;border-top:1px solid var(--line);margin:12px 0 0;padding:10px 0 0}
+legend{font-size:12px;color:var(--muted);padding:0 6px 0 0;letter-spacing:.04em}
+.field{display:grid;grid-template-columns:1fr 92px;gap:8px;align-items:center;margin:6px 0}
+.field label{font-size:13px}
+.field small{display:block;color:var(--muted);font-size:11.5px;line-height:1.35}
+input[type=number],input[type=text]{width:100%;font:inherit;font-family:var(--mono);font-size:13px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);text-align:right}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button.btn{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:6px;padding:6px 12px;cursor:pointer}
+button.btn:hover{border-color:var(--accent)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.tile{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--bg)}
+.tile .k{font-size:12px;color:var(--muted)}
+.tile .v{font-size:22px;font-weight:500;line-height:1.3}
+.tile .v.sm{font-size:16px;line-height:1.6;white-space:nowrap}
+.tile .s{font-size:12px;color:var(--muted)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:500;color:var(--muted);font-size:12px;position:sticky;top:0;background:var(--surface)}
+th:first-child,td:first-child{text-align:left}
+tbody tr.click{cursor:pointer}
+tbody tr.click:hover{background:var(--accent-soft)}
+tr.sel{background:var(--accent-soft)}
+.bar{display:inline-block;height:8px;border-radius:2px;vertical-align:middle;margin-left:8px}
+.bar.g{background:var(--gain)} .bar.l{background:var(--loss)}
+.note{font-size:12.5px;color:var(--muted)}
+.warn{background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:13px}
+svg text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
+.readout{font-size:12.5px;color:var(--muted);min-height:1.6em}
+.evlist{margin:8px 0 0;padding:0;list-style:none;font-size:13px}
+.evlist li{display:grid;grid-template-columns:52px 52px 80px 1fr;gap:8px;padding:4px 0;border-bottom:1px dashed var(--line)}
+@media (max-width:560px){.evlist li{grid-template-columns:48px 48px 1fr}.evlist li span:nth-child(3){display:none}}
+.drop{border:1px dashed var(--line);border-radius:8px;padding:10px 12px;font-size:13px}
+.hide{display:none}
+@media (prefers-reduced-motion:no-preference){.chip,button.btn{transition:border-color .12s}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>突破策略A 回測台</h1>
+  <p class="sub">用期交所微台近月的逐筆成交重播日盤，調整參數就立刻看到結果。每天每一筆進出場都能點開看。這是離線模擬，不下單、不連線上設定。</p>
+</header>
+
+<main class="wrap">
+  <aside class="stack" aria-label="參數">
+    <section class="card">
+      <h2>預設組合</h2>
+      <div class="chips" id="presets" role="group" aria-label="預設組合"></div>
+      <p class="note" id="presetNote" style="margin:10px 0 0"></p>
+    </section>
+    <section class="card">
+      <h2>參數</h2>
+      <form id="form" onsubmit="return false"></form>
+      <div class="btnrow">
+        <button class="btn" id="reset" type="button">回到現行設定</button>
+        <button class="btn" id="copy" type="button">複製目前設定</button>
+      </div>
+      <p class="note" id="copyMsg" role="status"></p>
+    </section>
+    <section class="card">
+      <h2>加入期交所的新一天</h2>
+      <div class="drop">
+        <p style="margin:0 0 8px">到期交所「期貨每筆成交資料」下載當天的 <span class="num">Daily_YYYY_MM_DD.zip</span>（或解壓後的 csv），選進來即可。檔案只在你的瀏覽器裡處理，不會上傳。</p>
+        <input type="file" id="file" accept=".zip,.csv" multiple aria-label="選擇期交所每日檔">
+        <p class="note" id="fileMsg" role="status" style="margin:8px 0 0"></p>
+      </div>
+      <p class="note" style="margin:10px 0 0">頁面本身不能直接連期交所（瀏覽器會擋跨網站連線），所以用上傳的方式。</p>
+    </section>
+  </aside>
+
+  <div class="stack">
+    <section class="card">
+      <div class="databar" id="databar"></div>
+    </section>
+
+    <section class="card">
+      <h2 id="resTitle">結果</h2>
+      <div class="tiles" id="tiles"></div>
+    </section>
+
+    <section class="card">
+      <h2>累計淨損益</h2>
+      <div class="readout num" id="eqReadout">把滑鼠移到線上看每一天</div>
+      <svg id="eq" role="img" aria-label="累計淨損益曲線，實線是目前設定，虛線是現行突破策略A" style="width:100%;height:auto;display:block"></svg>
+    </section>
+
+    <section class="card">
+      <h2>每月淨損益</h2>
+      <div class="scroll"><table id="monthly"></table></div>
+      <p class="note" style="margin:10px 0 0" id="monthNote"></p>
+    </section>
+
+    <section class="card">
+      <h2>預設組合並排</h2>
+      <div class="scroll"><table id="cmp"></table></div>
+      <p class="note" style="margin:10px 0 0">點一列就套用到左邊的參數。</p>
+    </section>
+
+    <section class="card">
+      <h2>每天明細</h2>
+      <div class="scroll" style="max-height:360px"><table id="days"></table></div>
+    </section>
+
+    <section class="card" id="detail">
+      <h2 id="detTitle">單日走勢</h2>
+      <svg id="dayChart" role="img" aria-label="單日價格走勢與進出場位置" style="width:100%;height:auto;display:block"></svg>
+      <ul class="evlist" id="evlist"></ul>
+    </section>
+
+    <section class="warn" aria-label="使用提醒">
+      這裡的數字都是在同一批 31 天資料上試出來的：試越多組合，越容易挑到「剛好好看」的設定。沒有算滑價，報價是 20 秒一筆，真實成交會更差。
+      趨勢日很少，一兩天就能改變整體結果，請看「去掉最好 1 天」和前半、後半兩欄是否一致。
+    </section>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="engine.js"></script>
+<script src="taifex.js"></script>
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var E=window.Engine, DEF=E.DEF;
+
+/* ---------- 預設組合 ---------- */
+var PRESETS=[
+  {id:"cur",  name:"現行（加到 4 口）", o:{}, note:"bot 現在的設定：固定停損 0.15%，最多加到 4 口，一天最多進 2 次。"},
+  {id:"one",  name:"不加碼", o:{max_lots:1}, note:"只做 1 口，不加碼。"},
+  {id:"lf3",  name:"3 口起停損移到最後加碼價", o:{lf_lots:3}, note:"加到 3 口以後，停損移到最後一次成交價；1 到 2 口維持原本固定停損。"},
+  {id:"tr3",  name:"3 口起移動停利 0.25%", o:{trail_pct:0.25,trail_lots:3}, note:"加到 3 口以後，從進場後最有利價回檔 0.25% 就全出。"},
+  {id:"combo",name:"振幅 1.0% + 3 口起最後加碼價 + 進 3 次", o:{min_open_range_pct:1.0,max_entries:3,lf_lots:3}, note:"進場前日內振幅至少 1.0%，一天最多進 3 次，加到 3 口後停損移到最後加碼價。"},
+  {id:"one10",name:"不加碼 + 振幅 1.0%", o:{max_lots:1,min_open_range_pct:1.0}, note:"只做 1 口，進場前日內振幅至少 1.0%。"}
+];
+
+/* ---------- 參數表單 ---------- */
+var FIELDS=[
+  {g:"進場",k:"entry_start",l:"最早進場時間",t:"text"},
+  {g:"進場",k:"entry_until",l:"最晚進場時間",t:"text"},
+  {g:"進場",k:"max_entries",l:"一天最多進場次數",t:"num",step:1,min:1},
+  {g:"進場",k:"min_open_range_pct",l:"進場前日內振幅至少 %",t:"num",step:0.1,min:0},
+  {g:"加碼",k:"max_lots",l:"滿倉口數",t:"num",step:1,min:1,h:"1＝不加碼"},
+  {g:"加碼",k:"active_range_pct",l:"振幅達 % 才准加碼",t:"num",step:0.1,min:0},
+  {g:"加碼",k:"ext_add_pct",l:"順勢加碼：多走 %",t:"num",step:0.01,min:0},
+  {g:"加碼",k:"ext_add_gap_sec",l:"順勢加碼：間隔秒數",t:"num",step:5,min:0},
+  {g:"停損與停利",k:"stop_pct",l:"固定停損（離均價 %）",t:"num",step:0.01,min:0.01},
+  {g:"停損與停利",k:"lf_lots",l:"幾口起停損移到最後成交價",t:"num",step:1,min:0,h:"0＝不用"},
+  {g:"停損與停利",k:"lf_buffer_pct",l:"　放寬緩衝 %",t:"num",step:0.01,min:0},
+  {g:"停損與停利",k:"trail_lots",l:"幾口起啟動移動停利",t:"num",step:1,min:0},
+  {g:"停損與停利",k:"trail_pct",l:"　從最有利價回檔 %",t:"num",step:0.01,min:0,h:"0＝不用"},
+  {g:"停損與停利",k:"be_lots",l:"幾口起停損移到均價（保本）",t:"num",step:1,min:0,h:"0＝不用"},
+  {g:"出場",k:"exit_half",l:"第一次出一半",t:"text"},
+  {g:"出場",k:"exit_final",l:"最後全出",t:"text"},
+  {g:"出場",k:"daily_loss_pct",l:"當日虧損上限（占資金 %）",t:"num",step:0.5,min:0.5},
+  {g:"成本",k:"fee_per_side",l:"手續費：每口單邊（元）",t:"num",step:1,min:0},
+  {g:"成本",k:"tax_per100k",l:"期交稅：十萬分之幾",t:"num",step:0.5,min:0}
+];
+function defaults(){
+  var d=Object.assign({},DEF); d.exit_half=DEF.exit_times[0]; d.exit_final=DEF.exit_times[1]; d.tax_per100k=DEF.tax_rate*100000;
+  return d;
+}
+var form=$("form"), cur=defaults();
+(function build(){
+  var g=null, fs=null;
+  FIELDS.forEach(function(f){
+    if(f.g!==g){ g=f.g; fs=document.createElement("fieldset"); var lg=document.createElement("legend"); lg.textContent=g; fs.appendChild(lg); form.appendChild(fs); }
+    var row=document.createElement("div"); row.className="field";
+    var lab=document.createElement("label"); lab.setAttribute("for","p_"+f.k); lab.textContent=f.l;
+    if(f.h){ var sm=document.createElement("small"); sm.textContent=f.h; lab.appendChild(sm); }
+    var inp=document.createElement("input"); inp.id="p_"+f.k; inp.type=f.t==="num"?"number":"text";
+    if(f.t==="num"){ inp.step=f.step; if(f.min!=null) inp.min=f.min; inp.inputMode="decimal"; } else { inp.placeholder="HH:MM"; inp.maxLength=5; }
+    inp.addEventListener("input",function(){ readForm(); setPressed(null); render(); });
+    row.appendChild(lab); row.appendChild(inp); fs.appendChild(row);
+  });
+})();
+function writeForm(){ FIELDS.forEach(function(f){ $("p_"+f.k).value=cur[f.k]; }); }
+function readForm(){
+  FIELDS.forEach(function(f){
+    var el=$("p_"+f.k), v=el.value.trim();
+    if(f.t==="num"){ var n=parseFloat(v); if(isFinite(n)) cur[f.k]=n; }
+    else if(/^\d{1,2}:\d{2}$/.test(v)) cur[f.k]=v;
+  });
+}
+function toOpts(p){
+  var o=Object.assign({},p);
+  o.exit_times=[p.exit_half,p.exit_final]; o.tax_rate=p.tax_per100k/100000;
+  o.max_lots=Math.max(1,Math.round(p.max_lots)); o.max_entries=Math.max(1,Math.round(p.max_entries));
+  return o;
+}
+function presetParams(pr){ var p=defaults(); Object.keys(pr.o).forEach(function(k){p[k]=pr.o[k];}); return p; }
+
+/* ---------- 資料 ---------- */
+var days=[], baselineRes=null, presetRes={}, selDate=null, activePreset="cur", srcNote="";
+
+function fillCloses(){
+  days.sort(function(a,b){return a.date<b.date?-1:1;});
+  days.forEach(function(d,i){
+    if(!d.closes){ d.closes=days.slice(Math.max(0,i-10),i).map(function(x){return x.p[x.p.length-1];}); }
+  });
+}
+function runAll(opts){ return days.map(function(d){return E.run(d,opts);}); }
+
+/* ---------- 格式 ---------- */
+function sgn(n){ return (n>0?"+":n<0?"−":"")+Math.abs(Math.round(n)).toLocaleString("en-US"); }
+function cls(n){ return n>0?"gain":n<0?"loss":""; }
+function pct(x){ return Math.round(x*100)+"%"; }
+function md(date){ return date.slice(5).replace("-","/"); }
+
+/* ---------- 畫面 ---------- */
+function setPressed(id){
+  activePreset=id;
+  Array.prototype.forEach.call($("presets").children,function(b){ b.setAttribute("aria-pressed",String(b.dataset.id===id)); });
+  var pr=PRESETS.filter(function(p){return p.id===id;})[0];
+  $("presetNote").textContent=pr?pr.note:"手動調整中的參數，不屬於任何預設組合。";
+}
+PRESETS.forEach(function(pr){
+  var b=document.createElement("button"); b.type="button"; b.className="chip"; b.dataset.id=pr.id; b.textContent=pr.name;
+  b.addEventListener("click",function(){ cur=presetParams(pr); writeForm(); setPressed(pr.id); render(); });
+  $("presets").appendChild(b);
+});
+$("reset").addEventListener("click",function(){ cur=defaults(); writeForm(); setPressed("cur"); render(); });
+$("copy").addEventListener("click",function(){
+  var o=toOpts(cur), txt=["突破策略A 回測設定","max_lots: "+o.max_lots,"max_entries: "+o.max_entries,"min_open_range_pct: "+o.min_open_range_pct,
+    "active_range_pct: "+o.active_range_pct,"stop_pct: "+o.stop_pct,"entry_start: "+o.entry_start,"entry_until: "+o.entry_until,
+    "exit_times: ["+o.exit_times.join(", ")+"]","最後成交價停損起算口數: "+o.lf_lots+"（緩衝 "+o.lf_buffer_pct+"%）",
+    "移動停利: "+o.trail_pct+"%（"+o.trail_lots+" 口起）","保本起算口數: "+o.be_lots].join("\n");
+  function done(m){ $("copyMsg").textContent=m; }
+  try{ navigator.clipboard.writeText(txt).then(function(){done("已複製，可以貼給 Claude 或存起來。");},function(){done("瀏覽器不讓我複製，請手動選取：\n"+txt);}); }
+  catch(e){ done("瀏覽器不讓我複製。"); }
+});
+
+function renderData(){
+  if(!days.length){ $("databar").textContent="還沒有資料"; return; }
+  $("databar").innerHTML="<span>資料 <b>期交所微台近月逐筆成交</b></span><span>日盤 <b class='num'>"+days.length+"</b> 場</span><span><b class='num'>"+md(days[0].date)+"–"+md(days[days.length-1].date)+"</b></span><span>20 秒取樣 · 已扣手續費與期交稅 · 沒算滑價</span>"+(srcNote?"<span>"+srcNote+"</span>":"");
+}
+
+function tile(k,v,s,c,sm){ return "<div class='tile'><div class='k'>"+k+"</div><div class='v num "+(c||"")+(sm?" sm":"")+"'>"+v+"</div><div class='s'>"+(s||"")+"</div></div>"; }
+
+function render(){
+  if(!days.length) return;
+  var opts=toOpts(cur), res=runAll(opts), s=E.summarize(res), b=E.summarize(baselineRes);
+  var pr=PRESETS.filter(function(p){return p.id===activePreset;})[0];
+  $("resTitle").textContent="結果：" + (pr?pr.name:"自訂參數");
+  $("tiles").innerHTML=
+    tile("淨損益（元）",sgn(s.net),"現行 "+sgn(b.net),cls(s.net))+
+    tile("勝率",pct(s.winRate),s.wins+" 勝 "+(s.n-s.wins)+" 敗（現行 "+pct(b.winRate)+"）")+
+    tile("最大回落（元）",sgn(s.dd),"現行 "+sgn(b.dd),cls(s.dd))+
+    tile("去掉最好 1 天",sgn(s.noBest1),"去掉最好 2 天 "+sgn(s.noBest2),cls(s.noBest1))+
+    tile("前半 ／ 後半",sgn(s.firstHalf)+" ／ "+sgn(s.secondHalf),"兩段都正才算穩",cls(Math.min(s.firstHalf,s.secondHalf)),true)+
+    tile("平均賺 ／ 平均賠",sgn(s.avgWin)+" ／ "+sgn(s.avgLoss),"獲利因子 "+s.pf.toFixed(2),"",true)+
+    tile("手續費＋期交稅（元）",(s.fee+s.tax).toLocaleString("en-US"),"手續費 "+s.fee.toLocaleString("en-US")+"、稅 "+s.tax.toLocaleString("en-US"));
+  drawEquity(res);
+  drawMonthly(res);
+  drawDays(res);
+  drawCompare(opts,s);
+  drawDetail(res);
+}
+
+function niceTicks(lo,hi,n){
+  var span=hi-lo||1, raw=span/n, mag=Math.pow(10,Math.floor(Math.log10(raw))), f=raw/mag;
+  var step=(f<1.5?1:f<3?2:f<7?5:10)*mag, out=[];
+  for(var v=Math.ceil(lo/step)*step; v<=hi+1e-9; v+=step) out.push(Math.round(v));
+  return out;
+}
+function drawEquity(res){
+  var W=860,H=280,L=64,R=24,T=16,B=30, svg=$("eq");
+  svg.setAttribute("viewBox","0 0 "+W+" "+H);
+  function cum(r){ var c=0; return r.map(function(x){c+=x.twd;return c;}); }
+  var a=cum(res), bl=cum(baselineRes), all=a.concat(bl,[0]);
+  var lo=Math.min.apply(null,all), hi=Math.max.apply(null,all), pad=(hi-lo)*0.08||1; lo-=pad; hi+=pad;
+  var n=a.length;
+  function X(i){return L+(W-L-R)*(n<=1?0:i/(n-1));} function Y(v){return T+(H-T-B)*(1-(v-lo)/(hi-lo));}
+  var h="";
+  niceTicks(lo,hi,5).forEach(function(v){ h+="<line x1='"+L+"' x2='"+(W-R)+"' y1='"+Y(v)+"' y2='"+Y(v)+"' stroke='var(--line)' stroke-width='"+(v===0?1.6:1)+"'/><text x='"+(L-8)+"' y='"+(Y(v)+4)+"' text-anchor='end'>"+sgn(v)+"</text>"; });
+  var months={}; res.forEach(function(r,i){ var m=r.date.slice(0,7); if(!(m in months)) months[m]=i; });
+  var mk=Object.keys(months);
+  mk.forEach(function(m,j){ var i=months[m], nxt=j+1<mk.length?months[mk[j+1]]:n; if(nxt-i<4) return; h+="<text x='"+X(i)+"' y='"+(H-8)+"' text-anchor='"+(i===0?"start":"middle")+"'>"+m.slice(5)+" 月</text>"; });
+  function path(v){ return v.map(function(x,i){return (i?"L":"M")+X(i).toFixed(1)+" "+Y(x).toFixed(1);}).join(""); }
+  h+="<path d='"+path(bl)+"' fill='none' stroke='var(--muted)' stroke-width='1.6' stroke-dasharray='5 4'/>";
+  h+="<path d='"+path(a)+"' fill='none' stroke='var(--accent)' stroke-width='2.4'/>";
+  h+="<circle cx='"+X(n-1)+"' cy='"+Y(a[n-1])+"' r='4' fill='var(--accent)'/><text x='"+(X(n-1)-8)+"' y='"+(Y(a[n-1])-9)+"' text-anchor='end' style='fill:var(--ink)'>"+sgn(a[n-1])+"</text>";
+  h+="<circle cx='"+X(n-1)+"' cy='"+Y(bl[n-1])+"' r='3' fill='var(--muted)'/>";
+  h+="<line id='eqcur' x1='0' x2='0' y1='"+T+"' y2='"+(H-B)+"' stroke='var(--ink)' stroke-width='1' opacity='0'/>";
+  h+="<rect x='"+L+"' y='"+T+"' width='"+(W-L-R)+"' height='"+(H-T-B)+"' fill='transparent' id='eqhit'/>";
+  svg.innerHTML=h;
+  var hit=$("eqhit"), curl=$("eqcur");
+  function move(ev){
+    var pt=svg.createSVGPoint(), t=ev.touches?ev.touches[0]:ev; pt.x=t.clientX; pt.y=t.clientY;
+    var p=pt.matrixTransform(svg.getScreenCTM().inverse()), i=Math.max(0,Math.min(n-1,Math.round((p.x-L)/(W-L-R)*(n-1))));
+    curl.setAttribute("x1",X(i)); curl.setAttribute("x2",X(i)); curl.setAttribute("opacity",".5");
+    $("eqReadout").innerHTML=res[i].date+"　當天 <span class='"+cls(res[i].twd)+"'>"+sgn(res[i].twd)+"</span>　累計 <span class='"+cls(a[i])+"'>"+sgn(a[i])+"</span>　現行累計 "+sgn(bl[i]);
+  }
+  hit.addEventListener("mousemove",move); hit.addEventListener("touchmove",move,{passive:true}); hit.addEventListener("click",function(ev){ move(ev); });
+}
+
+function monthRows(res){
+  var m={}, order=[];
+  res.forEach(function(r){ var k=r.date.slice(0,7); if(!m[k]){ m[k]={k:k,n:0,wins:0,net:0,fee:0,tax:0,first:r.date,last:r.date}; order.push(k); }
+    var x=m[k]; x.n++; if(r.twd>0) x.wins++; x.net+=r.twd; x.fee+=r.fee; x.tax+=r.tax; x.last=r.date; });
+  return order.map(function(k){return m[k];});
+}
+function drawMonthly(res){
+  var cur=monthRows(res), base=monthRows(baselineRes), bmap={};
+  base.forEach(function(x){bmap[x.k]=x;});
+  var mx=Math.max.apply(null,cur.map(function(x){return Math.abs(x.net);}).concat(base.map(function(x){return Math.abs(x.net);})))||1;
+  var h="<thead><tr><th>月份</th><th>場數</th><th>勝／敗</th><th>淨損益（元）</th><th>現行設定</th><th>手續費＋期交稅</th></tr></thead><tbody>", tot=0, totB=0;
+  cur.forEach(function(x){
+    var b=bmap[x.k]||{net:0}, w=Math.round(Math.abs(x.net)/mx*110); tot+=x.net; totB+=b.net;
+    h+="<tr><td class='num'>"+x.k+"<span class='note'>　"+md(x.first)+"–"+md(x.last)+"</span></td><td class='num'>"+x.n+"</td><td class='num'>"+x.wins+" ／ "+(x.n-x.wins)+"</td><td class='num "+cls(x.net)+"'>"+sgn(x.net)+"<span class='bar "+(x.net>=0?"g":"l")+"' style='width:"+w+"px'></span></td><td class='num "+cls(b.net)+"'>"+sgn(b.net)+"</td><td class='num'>"+(x.fee+x.tax).toLocaleString("en-US")+"</td></tr>";
+  });
+  h+="<tr><td><b>合計</b></td><td class='num'>"+res.length+"</td><td class='num'>"+res.filter(function(r){return r.twd>0;}).length+" ／ "+res.filter(function(r){return r.twd<=0;}).length+"</td><td class='num "+cls(tot)+"'><b>"+sgn(tot)+"</b></td><td class='num "+cls(totB)+"'>"+sgn(totB)+"</td><td></td></tr>";
+  $("monthly").innerHTML=h+"</tbody>";
+  var first=cur[0], lastM=cur[cur.length-1], notes=[];
+  if(first.n<5) notes.push(first.k.slice(5)+" 月只有 "+first.n+" 場（資料從 "+md(first.first)+" 開始）");
+  if(lastM.n<15) notes.push(lastM.k.slice(5)+" 月只到 "+md(lastM.last)+"，還不是整個月");
+  $("monthNote").textContent=(notes.length?notes.join("；")+"。":"")+"每月的數字都只是少數幾天加總，不要單看某個月。";
+}
+
+function drawDays(res){
+  var mx=Math.max.apply(null,res.map(function(r){return Math.abs(r.twd);}))||1;
+  var h="<thead><tr><th>日期</th><th>進場</th><th>加碼</th><th>點數</th><th>淨損益（元）</th></tr></thead><tbody>";
+  res.forEach(function(r){
+    var w=Math.round(Math.abs(r.twd)/mx*90);
+    h+="<tr class='click"+(r.date===selDate?" sel":"")+"' data-d='"+r.date+"' tabindex='0'><td class='num'>"+r.date+"</td><td class='num'>"+r.entries+"</td><td class='num'>"+r.adds+"</td><td class='num "+cls(r.pts)+"'>"+(r.pts>0?"+":r.pts<0?"−":"")+Math.abs(Math.round(r.pts)).toLocaleString("en-US")+"</td><td class='num "+cls(r.twd)+"'>"+sgn(r.twd)+"<span class='bar "+(r.twd>=0?"g":"l")+"' style='width:"+w+"px'></span></td></tr>";
+  });
+  $("days").innerHTML=h+"</tbody>";
+}
+$("days").addEventListener("click",function(e){ var tr=e.target.closest("tr[data-d]"); if(tr){ selDate=tr.dataset.d; render(); $("detail").scrollIntoView({block:"nearest"}); } });
+$("days").addEventListener("keydown",function(e){ if(e.key==="Enter"||e.key===" "){ var tr=e.target.closest("tr[data-d]"); if(tr){ e.preventDefault(); selDate=tr.dataset.d; render(); } } });
+
+function drawCompare(opts,cs){
+  var h="<thead><tr><th>組合</th><th>勝率</th><th>淨損益</th><th>最大回落</th><th>去掉最好 1 天</th><th>前半</th><th>後半</th></tr></thead><tbody>";
+  PRESETS.forEach(function(pr){
+    var s=presetRes[pr.id];
+    h+="<tr class='click"+(pr.id===activePreset?" sel":"")+"' data-p='"+pr.id+"' tabindex='0'><td>"+pr.name+"</td><td class='num'>"+pct(s.winRate)+"</td><td class='num "+cls(s.net)+"'>"+sgn(s.net)+"</td><td class='num "+cls(s.dd)+"'>"+sgn(s.dd)+"</td><td class='num "+cls(s.noBest1)+"'>"+sgn(s.noBest1)+"</td><td class='num "+cls(s.firstHalf)+"'>"+sgn(s.firstHalf)+"</td><td class='num "+cls(s.secondHalf)+"'>"+sgn(s.secondHalf)+"</td></tr>";
+  });
+  if(!activePreset) h+="<tr class='sel'><td>自訂參數</td><td class='num'>"+pct(cs.winRate)+"</td><td class='num "+cls(cs.net)+"'>"+sgn(cs.net)+"</td><td class='num "+cls(cs.dd)+"'>"+sgn(cs.dd)+"</td><td class='num "+cls(cs.noBest1)+"'>"+sgn(cs.noBest1)+"</td><td class='num "+cls(cs.firstHalf)+"'>"+sgn(cs.firstHalf)+"</td><td class='num "+cls(cs.secondHalf)+"'>"+sgn(cs.secondHalf)+"</td></tr>";
+  $("cmp").innerHTML=h+"</tbody>";
+}
+function pickPreset(e){
+  var tr=e.target.closest("tr[data-p]"); if(!tr) return;
+  var pr=PRESETS.filter(function(p){return p.id===tr.dataset.p;})[0]; cur=presetParams(pr); writeForm(); setPressed(pr.id); render();
+}
+$("cmp").addEventListener("click",pickPreset);
+$("cmp").addEventListener("keydown",function(e){ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); pickPreset(e); } });
+
+function drawDetail(res){
+  var r=res.filter(function(x){return x.date===selDate;})[0]||res[res.length-1]; selDate=r.date;
+  var d=days.filter(function(x){return x.date===r.date;})[0];
+  $("detTitle").textContent="單日走勢："+r.date+"　進場 "+r.entries+" 次、加碼 "+r.adds+" 次、淨損益 "+sgn(r.twd)+" 元";
+  var W=860,H=300,L=64,R=24,T=14,B=28, svg=$("dayChart"); svg.setAttribute("viewBox","0 0 "+W+" "+H);
+  var t0=8*3600+45*60, t1=13*3600+45*60;
+  var lo=Math.min.apply(null,d.p), hi=Math.max.apply(null,d.p), pad=(hi-lo)*0.06||1; lo-=pad; hi+=pad;
+  function X(s){return L+(W-L-R)*((s-t0)/(t1-t0));} function Y(v){return T+(H-T-B)*(1-(v-lo)/(hi-lo));}
+  var h="";
+  niceTicks(lo,hi,5).forEach(function(v){ h+="<line x1='"+L+"' x2='"+(W-R)+"' y1='"+Y(v)+"' y2='"+Y(v)+"' stroke='var(--line)'/><text x='"+(L-8)+"' y='"+(Y(v)+4)+"' text-anchor='end'>"+v.toLocaleString("en-US")+"</text>"; });
+  [9,10,11,12,13].forEach(function(hr){ h+="<text x='"+X(hr*3600)+"' y='"+(H-8)+"' text-anchor='middle'>"+hr+":00</text>"; });
+  h+="<path d='"+d.t.map(function(s,i){return (i?"L":"M")+X(s).toFixed(1)+" "+Y(d.p[i]).toFixed(1);}).join("")+"' fill='none' stroke='var(--ink)' stroke-width='1.3'/>";
+  var dir="";
+  r.events.forEach(function(e){
+    if(e.kind==="盤面") return;
+    var x=X(e.sec), y=Y(e.price), c;
+    if(e.kind==="進場"){ dir=e.text.indexOf("做多")>=0?"long":"short"; c=dir==="long"?"var(--gain)":"var(--loss)";
+      h+="<path d='"+(dir==="long"?"M"+x+" "+(y-9)+"L"+(x-6)+" "+(y+3)+"L"+(x+6)+" "+(y+3)+"Z":"M"+x+" "+(y+9)+"L"+(x-6)+" "+(y-3)+"L"+(x+6)+" "+(y-3)+"Z")+"' fill='"+c+"'/>"; }
+    else if(e.kind==="加碼"){ h+="<circle cx='"+x+"' cy='"+y+"' r='4' fill='var(--surface)' stroke='var(--accent)' stroke-width='2'/>"; }
+    else if(e.kind==="停損"){ h+="<path d='M"+(x-5)+" "+(y-5)+"L"+(x+5)+" "+(y+5)+"M"+(x+5)+" "+(y-5)+"L"+(x-5)+" "+(y+5)+"' stroke='var(--warn)' stroke-width='2.4'/>"; }
+    else { h+="<rect x='"+(x-4)+"' y='"+(y-4)+"' width='8' height='8' transform='rotate(45 "+x+" "+y+")' fill='var(--accent)'/>"; }
+  });
+  svg.innerHTML=h;
+  var li="";
+  if(!r.events.length) li="<li><span></span><span></span><span></span><span>這天沒有進場</span></li>";
+  r.events.forEach(function(e){ li+="<li><span class='num'>"+e.time+"</span><span>"+e.kind+"</span><span class='num'>"+Math.round(e.price).toLocaleString("en-US")+"</span><span>"+e.text+"</span></li>"; });
+  $("evlist").innerHTML=li+"<li><span></span><span>合計</span><span></span><span>毛 "+sgn(r.gross)+"、手續費 "+r.fee+"、期交稅 "+r.tax+"、淨 <b class='"+cls(r.twd)+"'>"+sgn(r.twd)+"</b> 元"+(r.lotsLeft?"（收盤仍有 "+r.lotsLeft+" 口，照收盤價計）":"")+"</span></li>";
+}
+
+/* ---------- 上傳期交所檔案 ---------- */
+$("file").addEventListener("change",async function(ev){
+  var files=Array.prototype.slice.call(ev.target.files), msgs=[], added=0;
+  $("fileMsg").textContent="處理中…（一個檔案約需幾秒）";
+  for(var i=0;i<files.length;i++){
+    var f=files[i];
+    try{
+      var buf;
+      if(/\.zip$/i.test(f.name)){
+        if(!window.JSZip) throw new Error("解壓縮元件沒載入（網路擋住了 cdnjs），請先自己解壓縮，改選 csv。");
+        var z=await JSZip.loadAsync(f), names=Object.keys(z.files).filter(function(n){return /\.csv$/i.test(n);});
+        if(!names.length) throw new Error("zip 裡沒有 csv。");
+        buf=await z.files[names[0]].async("arraybuffer");
+      } else buf=await f.arrayBuffer();
+      var parsed=Taifex.parseText(Taifex.decode(buf));
+      if(!parsed.length) throw new Error("找不到微台日盤資料，確認是「期貨每筆成交資料」的每日檔。");
+      parsed.forEach(function(p){
+        if(p.t.length<100) return;
+        days=days.filter(function(x){return x.date!==p.date;}); days.push(p); added++; msgs.push(f.name+" → "+p.date+"（"+p.t.length+" 筆）");
+      });
+    }catch(e){ msgs.push(f.name+"：失敗，"+e.message); }
+  }
+  if(added){ fillCloses(); recomputeBase(); srcNote="含 "+added+" 場上傳資料"; renderData(); render(); }
+  $("fileMsg").textContent=msgs.join("；")||"沒有可用的資料。";
+  ev.target.value="";
+});
+
+function recomputeBase(){
+  baselineRes=runAll(toOpts(presetParams(PRESETS[0])));
+  PRESETS.forEach(function(pr){ presetRes[pr.id]=E.summarize(runAll(toOpts(presetParams(pr)))); });
+}
+
+/* ---------- 啟動 ---------- */
+fetch("data.json").then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); }).then(function(j){
+  days=j.days; fillCloses(); recomputeBase(); writeForm(); setPressed("cur"); renderData(); render();
+}).catch(function(e){ $("databar").textContent="資料載入失敗："+e.message; });
+})();
+</script>
+</body>
+</html>
