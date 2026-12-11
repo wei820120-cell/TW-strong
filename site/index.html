@@ -174,11 +174,7 @@ var E=window.Engine, DEF=E.DEF;
 /* ---------- 預設組合 ---------- */
 var PRESETS=[
   {id:"cur",  name:"突破策略A（原版：加到 4 口）", o:{}, note:"原版（12/11 以前 bot 的設定）：固定停損 0.15%，最多加到 4 口，一天最多進 2 次，進場前振幅至少 0.3%。"},
-  {id:"one",  name:"不加碼", o:{max_lots:1}, note:"只做 1 口，不加碼。"},
-  {id:"lf3",  name:"3 口起停損移到最後加碼價", o:{lf_lots:3}, note:"加到 3 口以後，停損移到最後一次成交價；1 到 2 口維持原本固定停損。"},
-  {id:"tr3",  name:"3 口起移動停利 0.25%", o:{trail_pct:0.25,trail_lots:3}, note:"加到 3 口以後，從進場後最有利價回檔 0.25% 就全出。"},
-  {id:"combo",name:"突破策略A1（振幅 1.0% + 3 口起最後加碼價 + 進 3 次）", o:{min_open_range_pct:1.0,max_entries:3,lf_lots:3}, note:"進場前日內振幅至少 1.0%，一天最多進 3 次，加到 3 口後停損移到最後加碼價。"},
-  {id:"one10",name:"不加碼 + 振幅 1.0%", o:{max_lots:1,min_open_range_pct:1.0}, note:"只做 1 口，進場前日內振幅至少 1.0%。"}
+  {id:"combo",name:"突破策略A1（振幅 1.0% + 3 口起最後加碼價 + 進 3 次）", o:{min_open_range_pct:1.0,max_entries:3,lf_lots:3}, note:"進場前日內振幅至少 1.0%，一天最多進 3 次，加到 3 口後停損移到最後加碼價。"}
 ];
 
 /* ---------- 參數表單 ---------- */

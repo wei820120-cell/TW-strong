@@ -80,11 +80,7 @@ svg text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
 var $=function(id){return document.getElementById(id);};
 var PRESETS=[
   {id:"cur",name:"突破策略A（原版：加到 4 口）",o:{},note:""},
-  {id:"one",name:"不加碼",o:{max_lots:1},note:""},
-  {id:"lf3",name:"3 口起停損移到最後加碼價",o:{lf_lots:3},note:""},
-  {id:"tr3",name:"3 口起移動停利 0.25%",o:{trail_pct:0.25,trail_lots:3},note:""},
-  {id:"combo",name:"突破策略A1（振幅 1.0% + 3 口起最後加碼價 + 進 3 次）",o:{min_open_range_pct:1.0,max_entries:3,lf_lots:3},note:""},
-  {id:"one10",name:"不加碼 + 振幅 1.0%",o:{max_lots:1,min_open_range_pct:1.0},note:""}
+  {id:"combo",name:"突破策略A1（振幅 1.0% + 3 口起最後加碼價 + 進 3 次）",o:{min_open_range_pct:1.0,max_entries:3,lf_lots:3},note:""}
 ];
 var sel=$("preset"); PRESETS.forEach(function(p){ var o=document.createElement("option"); o.value=p.id; o.textContent=p.name; sel.appendChild(o); });
 sel.value="combo";   // 預設：振幅 1.0% + 3 口起最後加碼價 + 進 3 次（瀏覽器記住的選擇優先）
