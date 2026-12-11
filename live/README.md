@@ -51,6 +51,29 @@ curl -X POST http://localhost:8765/api/tick -H "Content-Type: application/json" 
 
 啟動時加 `--listen-only` 就只收這個 API、不讀 Excel。
 
+## 4.5 Telegram 推播（可選，預設關閉）
+
+有新訊號（進場、加碼、出場、停損）時，從你的電腦直接送到 Telegram。token 只放在你電腦的環境變數，**不要貼到對話、不要寫進任何檔案**。
+
+1. 在 Telegram 找 `@BotFather` → `/newbot` 建一個機器人，拿到 token；對那個機器人按 Start、傳一句話。
+2. 取得你的 chat id：瀏覽器開 `https://api.telegram.org/bot<你的token>/getUpdates`，找 `"chat":{"id":數字`（這個網址含 token，不要分享）。
+3. 在 PowerShell 設環境變數（只對這個視窗有效，要長期用請到「系統內容 → 環境變數」新增）：
+   ```
+   $env:TELEGRAM_BOT_TOKEN="你的token"
+   $env:TELEGRAM_CHAT_ID="你的chat id"
+   ```
+4. 先送一則測試訊息，確認手機收得到：
+   ```
+   py server.py --telegram-test
+   ```
+5. 照第 3 節正常啟動。啟動訊息會寫「Telegram 推播：開」。
+
+注意：
+- **網頁要開著**（可以縮在背景分頁），訊號才會送出；關掉網頁就不會推。
+- 同一個訊號只送一次，重新整理或重開程式不會重送；重播（`--demo`）不推播。
+- 如果你想另外用一個新機器人，只要用新機器人的 token 即可；若沿用原本的「微台機器人」，雲端那邊仍會推「原設定」的訊號，兩邊會混在一起。
+- 送出失敗（沒網路、token 錯）時，視窗會出現「Telegram 推播失敗」，30 秒後自動重試。
+
 ## 5. 畫面說明
 
 - 最上方橫幅：目前部位（方向、口數、均價、停損、浮動點數）。

@@ -96,7 +96,8 @@ function cls(n){ return n>0?"gain":n<0?"loss":""; }
 function hm(sec){ return Engine.hhmm(sec); }
 function opts(){ var p=PRESETS.filter(function(x){return x.id===sel.value;})[0]; return Object.assign({},p.o); }
 
-var last=null, seen=null, audio=null;
+var last=null, seen=null, audio=null, tgOn=false, pushed={}, tgChain=Promise.resolve();
+fetch("/api/notify-status").then(function(x){return x.json();}).then(function(j){tgOn=!!j.enabled;}).catch(function(){});
 function beep(){
   if(!$("beep").checked) return;
   try{ audio=audio||new (window.AudioContext||window.webkitAudioContext)(); var o=audio.createOscillator(), g=audio.createGain();
@@ -161,6 +162,16 @@ function render(snap, force){
   var fresh=ids.filter(function(x){return seen.indexOf(x)<0;});
   if(fresh.length&&!force){ beep(); b.classList.add("flash"); }
   seen=ids;
+  if(tgOn&&d.date) r.events.forEach(function(e){      // Telegram：本機程式幫忙送；同一個訊號只會送一次（以訊號 id 去重）
+    if(e.kind==="盤面") return;
+    var key=d.date+"|"+sel.value+"|"+e.i+e.kind; if(pushed[key]) return;
+    var pn=(PRESETS.filter(function(x){return x.id===sel.value;})[0]||{}).name||"";
+    var txt="【突破策略A｜"+pn+"】"+e.time+" "+e.kind+" "+Math.round(e.price).toLocaleString("en-US")+"\n"+e.text+"\n（計畫帳模擬，不是下單）";
+    tgChain=tgChain.then(function(){            // 一則一則依時間順序送，Telegram 才不會亂序
+      return fetch("/api/notify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:key,text:txt})})
+        .then(function(x){return x.json();}).then(function(j){ if(j&&j.sent!==undefined) pushed[key]=1; }).catch(function(){});
+    });
+  });
   // 數字
   var px=now?now.price:(d.p.length?d.p[d.p.length-1]:null), hi=now?now.hi:r.hi, lo=now?now.lo:r.lo, open=r.open;
   var rng=(open&&hi&&lo)?(hi-lo)/open*100:null;
