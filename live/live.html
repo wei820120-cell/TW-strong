@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>突破策略A 即時看盤</title>
+<style>
+:root{
+  --bg:#f3f5f7; --surface:#ffffff; --ink:#13202b; --muted:#5c6b78; --line:#dbe2e8; --accent:#0a6f8c; --accent-soft:#e3f1f5;
+  --gain:#c42d27; --loss:#12814a; --warn:#8a5a00; --warn-soft:#fdf3dc; --bad:#b42318; --bad-soft:#fde8e6;
+  --font:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; --mono:ui-monospace,Consolas,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root{--bg:#0d1319;--surface:#151d25;--ink:#e6edf3;--muted:#92a1af;--line:#26323d;--accent:#4cc0df;--accent-soft:#12303a;--gain:#ff7b72;--loss:#4cc98a;--warn:#e6b450;--warn-soft:#33290f;--bad:#ff8a80;--bad-soft:#3a1c1d;color-scheme:dark}}
+*{box-sizing:border-box} html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 var(--font)}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.gain{color:var(--gain)} .loss{color:var(--loss)}
+.wrap{max-width:1100px;margin:0 auto;padding:16px 16px 40px;display:flex;flex-direction:column;gap:14px}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between}
+h1{font-size:22px;margin:0;font-weight:700}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.pill{display:inline-block;border-radius:999px;padding:2px 12px;font-size:13px;border:1px solid var(--line)}
+.pill.ok{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.pill.bad{background:var(--bad-soft);color:var(--bad);border-color:var(--bad)}
+.pill.idle{color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.tile{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--bg)}
+.tile .k{font-size:12px;color:var(--muted)} .tile .v{font-size:24px;font-weight:500;line-height:1.3} .tile .s{font-size:12px;color:var(--muted)}
+.banner{padding:12px 16px;border-radius:10px;font-size:16px;border:1px solid var(--line);background:var(--surface)}
+.banner.pos{background:var(--accent-soft);border-color:var(--accent)}
+.banner.flash{animation:flash 1.2s ease-out 2}
+@keyframes flash{from{box-shadow:0 0 0 4px var(--accent)}to{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.banner.flash{animation:none}}
+select,label{font:inherit;font-size:13px}
+select{padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+svg text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
+.evlist{margin:0;padding:0;list-style:none;font-size:14px}
+.evlist li{display:grid;grid-template-columns:62px 52px 70px 1fr;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line)}
+.evlist li.new{background:var(--accent-soft)}
+.note{font-size:12.5px;color:var(--muted)}
+.warn{background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>突破策略A 即時看盤</h1>
+    <div class="row"><span id="conn" class="pill idle">連線中…</span><span class="note num" id="clock"></span></div>
+  </header>
+
+  <div class="banner" id="banner" role="status" aria-live="polite">等待報價…</div>
+
+  <section class="card">
+    <div class="grid" id="tiles"></div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="margin-bottom:8px">
+      <label for="preset">策略設定</label>
+      <select id="preset"></select>
+      <label><input type="checkbox" id="beep" checked> 有新訊號時響一聲</label>
+      <span class="note" id="presetNote"></span>
+    </div>
+    <svg id="chart" role="img" aria-label="今天的價格走勢與進出場位置" style="width:100%;height:auto;display:block"></svg>
+  </section>
+
+  <section class="card">
+    <h2 style="font-size:15px;margin:0 0 8px">今天的訊號（新的在上面）</h2>
+    <ul class="evlist" id="evlist"></ul>
+  </section>
+
+  <div class="warn">這是計畫帳模擬，只畫訊號，不下單。報價每 20 秒取一筆，進出場價位和你實際下單的成交會有落差；快市場停損可能滑掉幾十點。</div>
+</div>
+
+<script src="/engine.js"></script>
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var PRESETS=[
+  {id:"cur",name:"現行（加到 4 口）",o:{},note:""},
+  {id:"one",name:"不加碼",o:{max_lots:1},note:""},
+  {id:"lf3",name:"3 口起停損移到最後加碼價",o:{lf_lots:3},note:""},
+  {id:"tr3",name:"3 口起移動停利 0.25%",o:{trail_pct:0.25,trail_lots:3},note:""},
+  {id:"combo",name:"振幅 1.0% + 3 口起最後加碼價 + 進 3 次",o:{min_open_range_pct:1.0,max_entries:3,lf_lots:3},note:""},
+  {id:"one10",name:"不加碼 + 振幅 1.0%",o:{max_lots:1,min_open_range_pct:1.0},note:""}
+];
+var sel=$("preset"); PRESETS.forEach(function(p){ var o=document.createElement("option"); o.value=p.id; o.textContent=p.name; sel.appendChild(o); });
+try{ var saved=localStorage.getItem("livePreset"); if(saved&&PRESETS.some(function(p){return p.id===saved;})) sel.value=saved; }catch(e){}
+sel.addEventListener("change",function(){ try{localStorage.setItem("livePreset",sel.value);}catch(e){} seen=null; refresh(true); });
+
+function sgn(n){ return (n>0?"+":n<0?"−":"")+Math.abs(Math.round(n)).toLocaleString("en-US"); }
+function cls(n){ return n>0?"gain":n<0?"loss":""; }
+function hm(sec){ return Engine.hhmm(sec); }
+function opts(){ var p=PRESETS.filter(function(x){return x.id===sel.value;})[0]; return Object.assign({},p.o); }
+
+var last=null, seen=null, audio=null;
+function beep(){
+  if(!$("beep").checked) return;
+  try{ audio=audio||new (window.AudioContext||window.webkitAudioContext)(); var o=audio.createOscillator(), g=audio.createGain();
+    o.frequency.value=880; g.gain.value=0.15; o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime+0.25); }catch(e){}
+}
+document.addEventListener("click",function(){ try{ if(audio&&audio.state==="suspended") audio.resume(); }catch(e){} },{once:true});
+
+function niceTicks(lo,hi,n){ var span=hi-lo||1,raw=span/n,mag=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/mag,step=(f<1.5?1:f<3?2:f<7?5:10)*mag,out=[]; for(var v=Math.ceil(lo/step)*step;v<=hi+1e-9;v+=step) out.push(Math.round(v)); return out; }
+
+function draw(d,r,now){
+  var W=1000,H=340,L=64,R=24,T=14,B=28, svg=$("chart"); svg.setAttribute("viewBox","0 0 "+W+" "+H);
+  var t0=8*3600+45*60,t1=13*3600+45*60;
+  var prices=d.p.slice(); if(now) prices.push(now.price); if(r.pos){ prices.push(r.pos.stop,r.pos.avg); }
+  if(!prices.length){ svg.innerHTML=""; return; }
+  var lo=Math.min.apply(null,prices),hi=Math.max.apply(null,prices),pad=(hi-lo)*0.08||5; lo-=pad; hi+=pad;
+  function X(s){return L+(W-L-R)*((s-t0)/(t1-t0));} function Y(v){return T+(H-T-B)*(1-(v-lo)/(hi-lo));}
+  var h="";
+  niceTicks(lo,hi,5).forEach(function(v){ h+="<line x1='"+L+"' x2='"+(W-R)+"' y1='"+Y(v)+"' y2='"+Y(v)+"' stroke='var(--line)'/><text x='"+(L-8)+"' y='"+(Y(v)+4)+"' text-anchor='end'>"+v.toLocaleString("en-US")+"</text>"; });
+  [9,10,11,12,13].forEach(function(x){ h+="<text x='"+X(x*3600)+"' y='"+(H-8)+"' text-anchor='middle'>"+x+":00</text>"; });
+  if(r.pos){
+    h+="<line x1='"+L+"' x2='"+(W-R)+"' y1='"+Y(r.pos.avg)+"' y2='"+Y(r.pos.avg)+"' stroke='var(--accent)' stroke-dasharray='6 4'/><text x='"+(L+6)+"' y='"+(Y(r.pos.avg)-4)+"' text-anchor='start' style='fill:var(--accent)'>均價 "+r.pos.avg.toFixed(1)+"</text>";
+    h+="<line x1='"+L+"' x2='"+(W-R)+"' y1='"+Y(r.pos.stop)+"' y2='"+Y(r.pos.stop)+"' stroke='var(--warn)' stroke-dasharray='3 3'/><text x='"+(W-R)+"' y='"+(Y(r.pos.stop)+13)+"' text-anchor='end' style='fill:var(--warn)'>停損 "+r.pos.stop.toFixed(1)+"</text>";
+  }
+  if(d.t.length) h+="<path d='"+d.t.map(function(s,i){return (i?"L":"M")+X(s).toFixed(1)+" "+Y(d.p[i]).toFixed(1);}).join("")+"' fill='none' stroke='var(--ink)' stroke-width='1.4'/>";
+  if(now) h+="<circle cx='"+X(now.sec)+"' cy='"+Y(now.price)+"' r='4' fill='var(--accent)'/>";
+  r.events.forEach(function(e){
+    if(e.kind==="盤面") return; var x=X(e.sec),y=Y(e.price);
+    if(e.kind==="進場"){ var lg=e.text.indexOf("做多")>=0, c=lg?"var(--gain)":"var(--loss)";
+      h+="<path d='"+(lg?"M"+x+" "+(y-10)+"L"+(x-7)+" "+(y+3)+"L"+(x+7)+" "+(y+3)+"Z":"M"+x+" "+(y+10)+"L"+(x-7)+" "+(y-3)+"L"+(x+7)+" "+(y-3)+"Z")+"' fill='"+c+"'/>"; }
+    else if(e.kind==="加碼") h+="<circle cx='"+x+"' cy='"+y+"' r='5' fill='var(--surface)' stroke='var(--accent)' stroke-width='2'/>";
+    else if(e.kind==="停損") h+="<path d='M"+(x-6)+" "+(y-6)+"L"+(x+6)+" "+(y+6)+"M"+(x+6)+" "+(y-6)+"L"+(x-6)+" "+(y+6)+"' stroke='var(--warn)' stroke-width='2.6'/>";
+    else h+="<rect x='"+(x-4)+"' y='"+(y-4)+"' width='8' height='8' transform='rotate(45 "+x+" "+y+")' fill='var(--accent)'/>";
+  });
+  svg.innerHTML=h;
+}
+
+function tile(k,v,s,c){ return "<div class='tile'><div class='k'>"+k+"</div><div class='v num "+(c||"")+"'>"+v+"</div><div class='s'>"+(s||"")+"</div></div>"; }
+
+function render(snap, force){
+  var d={date:snap.date,t:snap.t,p:snap.p,h:snap.h,l:snap.l,closes:snap.closes};
+  var now=snap.now, r=Engine.run(d,opts());
+  // 連線狀態
+  var conn=$("conn"), tnow=new Date(), sec=tnow.getHours()*3600+tnow.getMinutes()*60+tnow.getSeconds();
+  $("clock").textContent=tnow.toLocaleTimeString("zh-TW",{hour12:false});
+  var inSession=sec>=8*3600+45*60&&sec<=13*3600+45*60;
+  if(snap.ageSec==null){ conn.className="pill idle"; conn.textContent=inSession?"還沒收到報價":"非盤中"; }
+  else if(snap.ageSec>60&&inSession){ conn.className="pill bad"; conn.textContent="報價中斷 "+Math.round(snap.ageSec)+" 秒"; }
+  else { conn.className="pill ok"; conn.textContent="報價正常（"+Math.round(snap.ageSec)+" 秒前）"; }
+  // 橫幅
+  var b=$("banner"), txt;
+  if(!d.t.length&&!now){ txt="等待報價…（08:45 開盤；用 --demo 可先重播看看）"; b.className="banner"; }
+  else if(r.pos){
+    var lg=r.pos.dir==="long"; b.className="banner pos";
+    txt="持倉中：<b class='"+(lg?"gain":"loss")+"'>"+(lg?"做多":"做空")+" "+r.pos.lots+" 口</b>，均價 <span class='num'>"+r.pos.avg.toFixed(1)+"</span>，停損 <span class='num'>"+r.pos.stop.toFixed(1)+"</span>，浮動 <b class='num "+cls(r.pos.unreal)+"'>"+(r.pos.unreal>=0?"+":"−")+Math.abs(Math.round(r.pos.unreal))+" 點</b>";
+  } else if(r.halted){ txt="今天已達虧損上限，不再進場"; b.className="banner"; }
+  else if(r.entries){ txt="空手（今天已進場 "+r.entries+" 次，淨損益 "+sgn(r.twd)+" 元）"; b.className="banner"; }
+  else { txt="空手，等待突破今日高低點"+(r.qualified?"":"（振幅還沒到加碼門檻）"); b.className="banner"; }
+  b.innerHTML=txt;
+  // 新訊號
+  var ids=r.events.map(function(e){return e.i+e.kind;});
+  if(seen===null) seen=ids.length?ids:[];
+  var fresh=ids.filter(function(x){return seen.indexOf(x)<0;});
+  if(fresh.length&&!force){ beep(); b.classList.add("flash"); }
+  seen=ids;
+  // 數字
+  var px=now?now.price:(d.p.length?d.p[d.p.length-1]:null), hi=now?now.hi:r.hi, lo=now?now.lo:r.lo, open=r.open;
+  var rng=(open&&hi&&lo)?(hi-lo)/open*100:null;
+  $("tiles").innerHTML=
+    tile("最新價",px?px.toLocaleString("en-US"):"–",now?hm(now.sec)+" 更新":"")+
+    tile("今日高 ／ 低",(hi?hi.toLocaleString("en-US"):"–")+" ／ "+(lo?lo.toLocaleString("en-US"):"–"),rng?"振幅 "+rng.toFixed(2)+"%":"")+
+    tile("今天進場／加碼",r.entries+" ／ "+r.adds,"收盤前會自動出場")+
+    tile("今日淨損益（元）",sgn(r.twd),"已扣手續費與期交稅",cls(r.twd));
+  draw(d,r,now);
+  var li=""; r.events.slice().reverse().forEach(function(e,i){
+    var isNew=fresh.indexOf(e.i+e.kind)>=0;
+    li+="<li"+(isNew?" class='new'":"")+"><span class='num'>"+e.time+"</span><span>"+e.kind+"</span><span class='num'>"+Math.round(e.price).toLocaleString("en-US")+"</span><span></span></li>";
+  });
+  var ul=$("evlist"); ul.innerHTML=li||"<li><span></span><span></span><span></span><span>今天還沒有訊號</span></li>";
+  Array.prototype.forEach.call(ul.children,function(node,idx){ var e=r.events.slice().reverse()[idx]; if(e) node.lastChild.textContent=e.text; });
+}
+
+function refresh(force){
+  fetch("/api/today",{cache:"no-store"}).then(function(x){return x.json();}).then(function(s){ last=s; render(s,force); })
+    .catch(function(){ var c=$("conn"); c.className="pill bad"; c.textContent="連不到本機伺服器（server.py 有在跑嗎？）"; });
+}
+refresh(true); setInterval(function(){ refresh(false); },3000);
+})();
+</script>
+</body>
+</html>

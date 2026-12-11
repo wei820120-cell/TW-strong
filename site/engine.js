@@ -170,8 +170,11 @@
     var gross = pyRound(pts * o.mult);
     var fee = Math.round(fills * unit * 2 * o.fee_per_side);
     var tax = fills * 2 * halfUp(st.open * o.mult * unit * o.tax_rate);
+    var pos = null;                       // 目前持倉（給即時頁面顯示用，不影響回測數字）
+    if (st.lots) { var sg = st.dir === "long" ? 1 : -1; pos = { dir: st.dir, lots: st.lots, avg: st.avg, stop: stopPrice(lastP, sg), unreal: unreal(lastP) }; }
     return { date: day.date, entries: st.entries, adds: st.adds, pts: pts, gross: gross, fee: fee, tax: tax,
-      twd: gross - fee - tax, lotsLeft: st.lots, events: ev, open: st.open, close: lastP, hi: st.hi, lo: st.lo };
+      twd: gross - fee - tax, lotsLeft: st.lots, events: ev, open: st.open, close: lastP, hi: st.hi, lo: st.lo,
+      pos: pos, halted: st.halted, qualified: st.q, dir: st.dir };
   }
 
   function summarize(results) {
