@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>突破策略A 即時看盤</title>
+<title>突破策略 即時看盤</title>
 <style>
 :root{
   --bg:#f3f5f7; --surface:#ffffff; --ink:#13202b; --muted:#5c6b78; --line:#dbe2e8; --accent:#0a6f8c; --accent-soft:#e3f1f5;
@@ -45,7 +45,7 @@ svg text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
 <body>
 <div class="wrap">
   <header>
-    <h1>突破策略A 即時看盤</h1>
+    <h1 id="ttl">突破策略A1 即時看盤</h1>
     <div class="row"><span id="conn" class="pill idle">連線中…</span><span class="note num" id="clock"></span></div>
   </header>
 
@@ -89,7 +89,9 @@ var PRESETS=[
 var sel=$("preset"); PRESETS.forEach(function(p){ var o=document.createElement("option"); o.value=p.id; o.textContent=p.name; sel.appendChild(o); });
 sel.value="combo";   // 預設：振幅 1.0% + 3 口起最後加碼價 + 進 3 次（瀏覽器記住的選擇優先）
 try{ var saved=localStorage.getItem("livePreset"); if(saved&&PRESETS.some(function(p){return p.id===saved;})) sel.value=saved; }catch(e){}
-sel.addEventListener("change",function(){ try{localStorage.setItem("livePreset",sel.value);}catch(e){} seen=null; refresh(true); });
+function setTitle(){ var n={cur:"突破策略A",combo:"突破策略A1"}[sel.value]||"突破策略（對照）"; $("ttl").textContent=n+" 即時看盤"; document.title=n+" 即時看盤"; }
+setTitle();
+sel.addEventListener("change",function(){ setTitle(); try{localStorage.setItem("livePreset",sel.value);}catch(e){} seen=null; refresh(true); });
 
 function sgn(n){ return (n>0?"+":n<0?"−":"")+Math.abs(Math.round(n)).toLocaleString("en-US"); }
 function cls(n){ return n>0?"gain":n<0?"loss":""; }

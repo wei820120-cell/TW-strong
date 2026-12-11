@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>突破策略A 回測台</title>
+<title>突破策略A／A1 回測台</title>
 <meta name="claude:search" content="台指期日盤順勢突破策略的回測工具。用期交所微台近月逐筆成交的日盤資料，調整進場時間、加碼口數、停損與移動停利，立刻看到勝率、淨損益、最大回落和每天的進出場。可以上傳期交所每日檔加入新的一天。也叫策略回測器、期貨回測儀表板。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -85,7 +85,7 @@ svg text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
 </head>
 <body>
 <header class="top">
-  <h1>突破策略A 回測台</h1>
+  <h1>突破策略A／A1 回測台</h1>
   <p class="sub">用期交所微台近月的逐筆成交重播日盤，調整參數就立刻看到結果。每天每一筆進出場都能點開看。這是離線模擬，不下單、不連線上設定。</p>
 </header>
 
@@ -100,7 +100,7 @@ svg text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
       <h2>參數</h2>
       <form id="form" onsubmit="return false"></form>
       <div class="btnrow">
-        <button class="btn" id="reset" type="button">回到現行設定</button>
+        <button class="btn" id="reset" type="button">回到突破策略A（原版）</button>
         <button class="btn" id="copy" type="button">複製目前設定</button>
       </div>
       <p class="note" id="copyMsg" role="status"></p>
@@ -129,7 +129,7 @@ svg text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
     <section class="card">
       <h2>累計淨損益</h2>
       <div class="readout num" id="eqReadout">把滑鼠移到線上看每一天</div>
-      <svg id="eq" role="img" aria-label="累計淨損益曲線，實線是目前設定，虛線是現行突破策略A" style="width:100%;height:auto;display:block"></svg>
+      <svg id="eq" role="img" aria-label="累計淨損益曲線，實線是目前設定，虛線是突破策略A（原版）" style="width:100%;height:auto;display:block"></svg>
     </section>
 
     <section class="card">
@@ -173,11 +173,11 @@ var E=window.Engine, DEF=E.DEF;
 
 /* ---------- 預設組合 ---------- */
 var PRESETS=[
-  {id:"cur",  name:"現行（加到 4 口）", o:{}, note:"bot 現在的設定：固定停損 0.15%，最多加到 4 口，一天最多進 2 次。"},
+  {id:"cur",  name:"突破策略A（原版：加到 4 口）", o:{}, note:"原版（12/11 以前 bot 的設定）：固定停損 0.15%，最多加到 4 口，一天最多進 2 次，進場前振幅至少 0.3%。"},
   {id:"one",  name:"不加碼", o:{max_lots:1}, note:"只做 1 口，不加碼。"},
   {id:"lf3",  name:"3 口起停損移到最後加碼價", o:{lf_lots:3}, note:"加到 3 口以後，停損移到最後一次成交價；1 到 2 口維持原本固定停損。"},
   {id:"tr3",  name:"3 口起移動停利 0.25%", o:{trail_pct:0.25,trail_lots:3}, note:"加到 3 口以後，從進場後最有利價回檔 0.25% 就全出。"},
-  {id:"combo",name:"振幅 1.0% + 3 口起最後加碼價 + 進 3 次", o:{min_open_range_pct:1.0,max_entries:3,lf_lots:3}, note:"進場前日內振幅至少 1.0%，一天最多進 3 次，加到 3 口後停損移到最後加碼價。"},
+  {id:"combo",name:"突破策略A1（振幅 1.0% + 3 口起最後加碼價 + 進 3 次）", o:{min_open_range_pct:1.0,max_entries:3,lf_lots:3}, note:"進場前日內振幅至少 1.0%，一天最多進 3 次，加到 3 口後停損移到最後加碼價。"},
   {id:"one10",name:"不加碼 + 振幅 1.0%", o:{max_lots:1,min_open_range_pct:1.0}, note:"只做 1 口，進場前日內振幅至少 1.0%。"}
 ];
 
@@ -268,7 +268,7 @@ PRESETS.forEach(function(pr){
 });
 $("reset").addEventListener("click",function(){ cur=defaults(); writeForm(); setPressed("cur"); render(); });
 $("copy").addEventListener("click",function(){
-  var o=toOpts(cur), txt=["突破策略A 回測設定","max_lots: "+o.max_lots,"max_entries: "+o.max_entries,"min_open_range_pct: "+o.min_open_range_pct,
+  var o=toOpts(cur), txt=["突破策略A／A1 回測設定","max_lots: "+o.max_lots,"max_entries: "+o.max_entries,"min_open_range_pct: "+o.min_open_range_pct,
     "active_range_pct: "+o.active_range_pct,"stop_pct: "+o.stop_pct,"entry_start: "+o.entry_start,"entry_until: "+o.entry_until,
     "exit_times: ["+o.exit_times.join(", ")+"]","最後成交價停損起算口數: "+o.lf_lots+"（緩衝 "+o.lf_buffer_pct+"%）",
     "移動停利: "+o.trail_pct+"%（"+o.trail_lots+" 口起）","保本起算口數: "+o.be_lots].join("\n");
@@ -290,9 +290,9 @@ function render(){
   var pr=PRESETS.filter(function(p){return p.id===activePreset;})[0];
   $("resTitle").textContent="結果：" + (pr?pr.name:"自訂參數");
   $("tiles").innerHTML=
-    tile("淨損益（元）",sgn(s.net),"現行 "+sgn(b.net),cls(s.net))+
-    tile("勝率",pct(s.winRate),s.wins+" 勝 "+(s.n-s.wins)+" 敗（現行 "+pct(b.winRate)+"）")+
-    tile("最大回落（元）",sgn(s.dd),"現行 "+sgn(b.dd),cls(s.dd))+
+    tile("淨損益（元）",sgn(s.net),"A 原版 "+sgn(b.net),cls(s.net))+
+    tile("勝率",pct(s.winRate),s.wins+" 勝 "+(s.n-s.wins)+" 敗（A 原版 "+pct(b.winRate)+"）")+
+    tile("最大回落（元）",sgn(s.dd),"A 原版 "+sgn(b.dd),cls(s.dd))+
     tile("去掉最好 1 天",sgn(s.noBest1),"去掉最好 2 天 "+sgn(s.noBest2),cls(s.noBest1))+
     tile("前半 ／ 後半",sgn(s.firstHalf)+" ／ "+sgn(s.secondHalf),"兩段都正才算穩",cls(Math.min(s.firstHalf,s.secondHalf)),true)+
     tile("平均賺 ／ 平均賠",sgn(s.avgWin)+" ／ "+sgn(s.avgLoss),"獲利因子 "+s.pf.toFixed(2),"",true)+
@@ -336,7 +336,7 @@ function drawEquity(res){
     var pt=svg.createSVGPoint(), t=ev.touches?ev.touches[0]:ev; pt.x=t.clientX; pt.y=t.clientY;
     var p=pt.matrixTransform(svg.getScreenCTM().inverse()), i=Math.max(0,Math.min(n-1,Math.round((p.x-L)/(W-L-R)*(n-1))));
     curl.setAttribute("x1",X(i)); curl.setAttribute("x2",X(i)); curl.setAttribute("opacity",".5");
-    $("eqReadout").innerHTML=res[i].date+"　當天 <span class='"+cls(res[i].twd)+"'>"+sgn(res[i].twd)+"</span>　累計 <span class='"+cls(a[i])+"'>"+sgn(a[i])+"</span>　現行累計 "+sgn(bl[i]);
+    $("eqReadout").innerHTML=res[i].date+"　當天 <span class='"+cls(res[i].twd)+"'>"+sgn(res[i].twd)+"</span>　累計 <span class='"+cls(a[i])+"'>"+sgn(a[i])+"</span>　A 原版累計 "+sgn(bl[i]);
   }
   hit.addEventListener("mousemove",move); hit.addEventListener("touchmove",move,{passive:true}); hit.addEventListener("click",function(ev){ move(ev); });
 }
@@ -351,7 +351,7 @@ function drawMonthly(res){
   var cur=monthRows(res), base=monthRows(baselineRes), bmap={};
   base.forEach(function(x){bmap[x.k]=x;});
   var mx=Math.max.apply(null,cur.map(function(x){return Math.abs(x.net);}).concat(base.map(function(x){return Math.abs(x.net);})))||1;
-  var h="<thead><tr><th>月份</th><th>場數</th><th>勝／敗</th><th>淨損益（元）</th><th>現行設定</th><th>手續費＋期交稅</th></tr></thead><tbody>", tot=0, totB=0;
+  var h="<thead><tr><th>月份</th><th>場數</th><th>勝／敗</th><th>淨損益（元）</th><th>A 原版</th><th>手續費＋期交稅</th></tr></thead><tbody>", tot=0, totB=0;
   cur.forEach(function(x){
     var b=bmap[x.k]||{net:0}, w=Math.round(Math.abs(x.net)/mx*110); tot+=x.net; totB+=b.net;
     h+="<tr><td class='num'>"+x.k+"<span class='note'>　"+md(x.first)+"–"+md(x.last)+"</span></td><td class='num'>"+x.n+"</td><td class='num'>"+x.wins+" ／ "+(x.n-x.wins)+"</td><td class='num "+cls(x.net)+"'>"+sgn(x.net)+"<span class='bar "+(x.net>=0?"g":"l")+"' style='width:"+w+"px'></span></td><td class='num "+cls(b.net)+"'>"+sgn(b.net)+"</td><td class='num'>"+(x.fee+x.tax).toLocaleString("en-US")+"</td></tr>";
