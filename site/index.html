@@ -315,6 +315,7 @@ function drawEquity(res){
   svg.setAttribute("viewBox","0 0 "+W+" "+H);
   function cum(r){ var c=0; return r.map(function(x){c+=x.twd;return c;}); }
   var a=cum(res), bl=cum(baselineRes), all=a.concat(bl,[0]);
+  $("eqReadout").textContent="把滑鼠移到線上看每一天";     // 換組合重畫時清掉上一組留下的讀數
   var lo=Math.min.apply(null,all), hi=Math.max.apply(null,all), pad=(hi-lo)*0.08||1; lo-=pad; hi+=pad;
   var n=a.length;
   function X(i){return L+(W-L-R)*(n<=1?0:i/(n-1));} function Y(v){return T+(H-T-B)*(1-(v-lo)/(hi-lo));}
