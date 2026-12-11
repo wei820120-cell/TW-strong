@@ -86,7 +86,7 @@ svg text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
 <body>
 <header class="top">
   <h1>突破策略A／A1 回測台</h1>
-  <p class="sub">用期交所微台近月的逐筆成交重播日盤，調整參數就立刻看到結果。每天每一筆進出場都能點開看。這是離線模擬，不下單、不連線上設定。</p>
+  <p class="sub">用期交所微台近月的逐筆成交重播日盤，選突破策略A或A1就立刻看到結果。每天每一筆進出場都能點開看。這是離線模擬，不下單、不連線上設定。</p>
 </header>
 
 <main class="wrap">
@@ -96,7 +96,7 @@ svg text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
       <div class="chips" id="presets" role="group" aria-label="預設組合"></div>
       <p class="note" id="presetNote" style="margin:10px 0 0"></p>
     </section>
-    <section class="card">
+    <section class="card" id="paramsCard" hidden>
       <h2>參數</h2>
       <form id="form" onsubmit="return false"></form>
       <div class="btnrow">
@@ -172,6 +172,9 @@ var $=function(id){return document.getElementById(id);};
 var E=window.Engine, DEF=E.DEF;
 
 /* ---------- 預設組合 ---------- */
+/* 參數表先關掉（要微調時：把下面改成 true，或網址最後加 #params 就會出現） */
+var SHOW_PARAMS=false;
+if(SHOW_PARAMS||location.hash==="#params") $("paramsCard").hidden=false;
 var PRESETS=[
   {id:"cur",  name:"突破策略A（原版：加到 4 口）", o:{}, note:"原版（12/11 以前 bot 的設定）：固定停損 0.15%，最多加到 4 口，一天最多進 2 次，進場前振幅至少 0.3%。"},
   {id:"combo",name:"突破策略A1（振幅 1.0% + 3 口起最後加碼價 + 進 3 次）", o:{min_open_range_pct:1.0,max_entries:3,lf_lots:3}, note:"進場前日內振幅至少 1.0%，一天最多進 3 次，加到 3 口後停損移到最後加碼價。"}
