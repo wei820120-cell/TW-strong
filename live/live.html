@@ -87,6 +87,7 @@ var PRESETS=[
   {id:"one10",name:"不加碼 + 振幅 1.0%",o:{max_lots:1,min_open_range_pct:1.0},note:""}
 ];
 var sel=$("preset"); PRESETS.forEach(function(p){ var o=document.createElement("option"); o.value=p.id; o.textContent=p.name; sel.appendChild(o); });
+sel.value="combo";   // 預設：振幅 1.0% + 3 口起最後加碼價 + 進 3 次（瀏覽器記住的選擇優先）
 try{ var saved=localStorage.getItem("livePreset"); if(saved&&PRESETS.some(function(p){return p.id===saved;})) sel.value=saved; }catch(e){}
 sel.addEventListener("change",function(){ try{localStorage.setItem("livePreset",sel.value);}catch(e){} seen=null; refresh(true); });
 
