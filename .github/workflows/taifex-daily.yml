@@ -39,10 +39,11 @@ env:
 jobs:
   download:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60       # 期交所一天的檔案約 4 MB、抓一天要 30～60 秒；久沒跑時要補最多 30 天
     env:
       # 試跑（push 事件，或手動執行沒勾 push）不推資料；排程與勾了 push 的手動執行才是正式
       DRY: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.push) }}
+      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,9 +70,12 @@ jobs:
           sys.path.insert(0, "tools")
           import taifex_daily as t
 
-          def probe(url):
-              r = subprocess.run(["curl", "-sS", "-m", "120", "-o", "/dev/null", "-w", "%{http_code} %{size_download}B %{time_total}s", url],
-                                 capture_output=True, text=True)
+          def probe(url, limit="120", rng=None):
+              # 只看回應碼與大小；檔案很大的時候只抓一小段（伺服器不支援 Range 時，逾時就中斷，回應碼照樣會印出來）
+              cmd = ["curl", "-sS", "-m", limit, "-o", "/dev/null", "-w", "%{http_code} %{size_download}B %{time_total}s"]
+              if rng:
+                  cmd += ["-r", rng]
+              r = subprocess.run(cmd + [url], capture_output=True, text=True)
               return (r.stdout or r.stderr).strip()
 
           print("清單頁：", probe(t.LIST_PAGE))
@@ -83,7 +87,7 @@ jobs:
           saved = sorted(p.stem for p in t.HIST.glob("*.json"))
           missing = [d for d in ds if d not in saved]
           y, m, d = ds[-1].split("-")
-          print("最新一天的檔案：", probe(t.BASE.format(y=y, m=m, d=d)))
+          print("最新一天的檔案（只探測回應）：", probe(t.BASE.format(y=y, m=m, d=d), limit="20", rng="0-1023"))
           print(f"清單頁：{len(ds)} 天（{ds[0]} ～ {ds[-1]}）；已存 {len(saved)} 天（最新 {saved[-1] if saved else '-'}）；清單頁有、還沒存到：{missing or '沒有'}")
           if missing:
               print(f"::error title=有日子沒存到::{'、'.join(missing)}（期交所清單頁有這些天，但下載或解析沒成功）")
@@ -102,10 +106,26 @@ jobs:
           cp site/data.json "$RUNNER_TEMP/orig_data.json"
           python3 tools/taifex_daily.py "$DAY" 2>&1 | tee "$RUNNER_TEMP/parity.txt"
           RC=0
-          if cmp -s "$LATEST" "$RUNNER_TEMP/orig_day.json"; then echo "日檔一致：$DAY（$(wc -c < "$LATEST") bytes）"; else echo "日檔不一致：$DAY"; RC=1; fi
-          if cmp -s site/data.json "$RUNNER_TEMP/orig_data.json"; then echo "site/data.json 一致（$(wc -c < site/data.json) bytes）"; else echo "site/data.json 不一致"; RC=1; fi
-          git status --short | head -5 | tee -a "$RUNNER_TEMP/parity.txt"
+          if cmp -s "$LATEST" "$RUNNER_TEMP/orig_day.json"; then MSG="日檔一致：$DAY（$(wc -c < "$LATEST") bytes）"; else MSG="日檔不一致：$DAY"; RC=1; fi
+          if cmp -s site/data.json "$RUNNER_TEMP/orig_data.json"; then MSG="$MSG"$'\n'"site/data.json 一致（$(wc -c < site/data.json) bytes）"; else MSG="$MSG"$'\n'"site/data.json 不一致"; RC=1; fi
+          echo "$MSG" | tee -a "$RUNNER_TEMP/parity.txt"
           exit $RC
+
+      - name: 試跑驗證：權杖有沒有寫入權限（建立再刪除一個暫時分支）
+        id: writeperm
+        if: env.DRY == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          REF="taifex-daily-writetest-${GITHUB_RUN_ID}"
+          if gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/heads/${REF}" -f sha="${GITHUB_SHA}" --silent; then
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${REF}" --silent
+            echo "寫入權限：可以（建立並刪除暫時分支 ${REF} 成功）" | tee -a "$RUNNER_TEMP/parity.txt"
+          else
+            echo "寫入權限：不行（建立暫時分支失敗）" | tee -a "$RUNNER_TEMP/parity.txt"
+            exit 1
+          fi
 
       - name: 有新資料就推回資料分支（試跑不推）
         id: publish
@@ -155,7 +175,7 @@ jobs:
           PY
 
       - name: 有失敗就讓這次執行變紅
-        if: always() && (steps.catchup.outcome == 'failure' || steps.guard.outcome == 'failure' || steps.parity.outcome == 'failure')
+        if: always() && (steps.catchup.outcome == 'failure' || steps.guard.outcome == 'failure' || steps.parity.outcome == 'failure' || steps.writeperm.outcome == 'failure')
         run: |
-          echo "補抓：${{ steps.catchup.outcome }}；清單頁檢查：${{ steps.guard.outcome }}；試跑驗證：${{ steps.parity.outcome }}"
+          echo "補抓：${{ steps.catchup.outcome }}；清單頁檢查：${{ steps.guard.outcome }}；重抓驗證：${{ steps.parity.outcome }}；寫入權限：${{ steps.writeperm.outcome }}"
           exit 1
