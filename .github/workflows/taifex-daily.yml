@@ -1,0 +1,161 @@
+# 台海期權：每個交易日收盤後下載期交所微台日盤逐筆成交 → 存進 history/ticks、重建 site/data.json（回測頁面用）。
+# 原本是 Claude 的排程（獨立工作階段）在做，Claude 額度用完就停；改成這個 workflow 之後不吃 Claude 額度，公開儲存庫的 Actions 不收費。
+#
+# 腳本與資料都在資料分支 claude/cool-hamilton-caqjaw（tools/taifex_daily.py、history/ticks、site/data.json）。
+# 這個檔案放在預設分支（main）排程才會被觸發；它會切到資料分支做事，新資料也只推回資料分支，不動 main。
+# 期交所只保留最近 30 天；--catch-up 會補抓這 30 天裡缺的日子，所以漏跑一天不會漏資料。
+# 不需要任何 Secret，也不推播。「重新發布回測頁面（Artifact）」這步 Actions 做不到，仍由 Claude 或本機的 update_backtest.bat 做。
+#
+# 三種跑法：
+#   - schedule（上線後；平日台北 16:07，21:07 再補一次）：正式跑，有新資料就推回資料分支。
+#   - workflow_dispatch（Actions 頁面按 Run workflow）：預設只試跑；勾選 push 才會推回資料分支。
+#   - push（只有改這個檔案、而且在開發分支 claude/funny-goodall-fft1u6 時）：一律只試跑，不推資料。
+name: taifex-daily
+
+on:
+  schedule:
+    - cron: "7 8 * * 1-5"      # 台北 16:07
+    - cron: "7 13 * * 1-5"     # 台北 21:07（補跑；GitHub 的排程常延遲或漏掉）
+  workflow_dispatch:
+    inputs:
+      push:
+        description: "新資料要不要推回資料分支（不勾＝只試跑）"
+        type: boolean
+        default: false
+  push:
+    branches: [claude/funny-goodall-fft1u6]
+    paths: [".github/workflows/taifex-daily.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: taifex-daily
+  cancel-in-progress: false
+
+env:
+  DATA_BRANCH: claude/cool-hamilton-caqjaw
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # 試跑（push 事件，或手動執行沒勾 push）不推資料；排程與勾了 push 的手動執行才是正式
+      DRY: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.push) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.DATA_BRANCH }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 補抓期交所缺的日子
+        id: catchup
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          python3 tools/taifex_daily.py --catch-up 2>&1 | tee "$RUNNER_TEMP/catchup.txt"
+
+      - name: 檢查期交所清單頁真的抓得到（抓不到時 catch-up 會假裝「沒有缺的日子」）
+        id: guard
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          python3 - <<'PY' 2>&1 | tee "$RUNNER_TEMP/guard.txt"
+          import re, subprocess, sys
+          sys.path.insert(0, "tools")
+          import taifex_daily as t
+
+          def probe(url):
+              r = subprocess.run(["curl", "-sS", "-m", "120", "-o", "/dev/null", "-w", "%{http_code} %{size_download}B %{time_total}s", url],
+                                 capture_output=True, text=True)
+              return (r.stdout or r.stderr).strip()
+
+          print("清單頁：", probe(t.LIST_PAGE))
+          page = (t.fetch(t.LIST_PAGE) or b"").decode("utf-8", "ignore")
+          ds = sorted({"-".join(m) for m in re.findall(r"DailydownloadCSV/Daily_(\d{4})_(\d{2})_(\d{2})\.zip", page)})
+          if not ds:
+              print("::error title=期交所清單頁::抓不到或頁面裡沒有任何日期（可能被擋）；catch-up 的「沒有缺的日子」不可信")
+              sys.exit(1)
+          saved = sorted(p.stem for p in t.HIST.glob("*.json"))
+          missing = [d for d in ds if d not in saved]
+          y, m, d = ds[-1].split("-")
+          print("最新一天的檔案：", probe(t.BASE.format(y=y, m=m, d=d)))
+          print(f"清單頁：{len(ds)} 天（{ds[0]} ～ {ds[-1]}）；已存 {len(saved)} 天（最新 {saved[-1] if saved else '-'}）；清單頁有、還沒存到：{missing or '沒有'}")
+          if missing:
+              print(f"::error title=有日子沒存到::{'、'.join(missing)}（期交所清單頁有這些天，但下載或解析沒成功）")
+              sys.exit(1)
+          PY
+
+      - name: 試跑驗證：重新下載最新一天，結果要和已存的檔案一模一樣
+        id: parity
+        if: env.DRY == 'true'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          LATEST=$(ls history/ticks/*.json | sort | tail -1)
+          DAY=$(basename "$LATEST" .json)
+          cp "$LATEST" "$RUNNER_TEMP/orig_day.json"
+          cp site/data.json "$RUNNER_TEMP/orig_data.json"
+          python3 tools/taifex_daily.py "$DAY" 2>&1 | tee "$RUNNER_TEMP/parity.txt"
+          RC=0
+          if cmp -s "$LATEST" "$RUNNER_TEMP/orig_day.json"; then echo "日檔一致：$DAY（$(wc -c < "$LATEST") bytes）"; else echo "日檔不一致：$DAY"; RC=1; fi
+          if cmp -s site/data.json "$RUNNER_TEMP/orig_data.json"; then echo "site/data.json 一致（$(wc -c < site/data.json) bytes）"; else echo "site/data.json 不一致"; RC=1; fi
+          git status --short | head -5 | tee -a "$RUNNER_TEMP/parity.txt"
+          exit $RC
+
+      - name: 有新資料就推回資料分支（試跑不推）
+        id: publish
+        if: env.DRY != 'true' && steps.catchup.outcome == 'success' && steps.guard.outcome == 'success'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          commit_new() {
+            git add history site/data.json
+            if git diff --cached --quiet; then return 1; fi
+            NEW=$(git diff --cached --name-only --diff-filter=A -- history/ticks | sed 's#.*/##; s#\.json$##' | tr '\n' ',' | sed 's/,$//; s/,/、/g')
+            TOTAL=$(ls history/ticks/*.json | wc -l)
+            git commit -q -m "加入期交所微台日盤逐筆成交：${NEW:-更新}（共 ${TOTAL} 天）" -m "由 GitHub Actions（taifex-daily）自動下載。"
+          }
+          if ! commit_new; then echo "今天沒有新資料（或休市日）"; exit 0; fi
+          for i in 1 2 3 4; do
+            if git push origin "HEAD:${DATA_BRANCH}"; then echo "已推到 ${DATA_BRANCH}"; exit 0; fi
+            echo "推送失敗（第 $i 次），以遠端為準重抓缺的日子再試"
+            sleep $((i * 5))
+            git fetch -q origin "${DATA_BRANCH}"
+            git reset -q --hard "origin/${DATA_BRANCH}"
+            python3 tools/taifex_daily.py --catch-up
+            if ! commit_new; then echo "遠端已經有這些資料"; exit 0; fi
+          done
+          echo "::error title=推送失敗::試了 4 次還是推不上資料分支"
+          exit 1
+
+      - name: 結果摘要
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import os, pathlib
+          tmp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          dry = os.environ.get("DRY") == "true"
+          parts = []
+          for name, title in (("guard.txt", "期交所清單頁檢查"), ("catchup.txt", "補抓"), ("parity.txt", "試跑驗證")):
+              p = tmp / name
+              if p.exists() and p.read_text(encoding="utf-8", errors="replace").strip():
+                  parts.append(f"【{title}】\n" + p.read_text(encoding="utf-8", errors="replace").strip())
+          body = "\n\n".join(parts) or "（沒有輸出）"
+          mode = "試跑（不推資料）" if dry else "正式"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write(f"### taifex-daily：{mode}\n\n```\n{body}\n```\n")
+          msg = (f"模式：{mode}\n\n" + body)[:3500]
+          msg = msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::notice title=taifex-daily 結果::{msg}")
+          PY
+
+      - name: 有失敗就讓這次執行變紅
+        if: always() && (steps.catchup.outcome == 'failure' || steps.guard.outcome == 'failure' || steps.parity.outcome == 'failure')
+        run: |
+          echo "補抓：${{ steps.catchup.outcome }}；清單頁檢查：${{ steps.guard.outcome }}；試跑驗證：${{ steps.parity.outcome }}"
+          exit 1
