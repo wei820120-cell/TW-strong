@@ -16,6 +16,7 @@
     entry_start: "09:00", entry_until: "12:30",
     exit_times: ["13:10", "13:25"],
     max_entries: 2, min_open_range_pct: 0.3,
+    session_start: "00:00",     // 一場的起點；夜盤 15:00 開、跨午夜，時間比較都以它為 0（跟 futures_day.py 的 _after 一樣）
     // 離線實驗（0＝關）
     lf_lots: 0, lf_buffer_pct: 0,     // 口數 ≥ lf_lots 時，停損至少移到最後一次成交價（再放寬 buffer %）
     trail_lots: 0, trail_pct: 0,      // 口數 ≥ trail_lots 時，從進場後最有利價回檔 trail_pct % 就全出
@@ -38,15 +39,17 @@
     }
     return n;
   }
-  function hhmm(sec) { var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m; }
+  function hhmm(sec) { var h = Math.floor(sec / 3600) % 24, m = Math.floor(sec % 3600 / 60); return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m; }
 
   /** day: {date:"YYYY-MM-DD", t:[秒], p:[價], h:[交易所今日高], l:[交易所今日低], closes:[前幾天日收，舊到新]} */
   function run(day, over) {
     var o = Object.assign({}, DEF, over || {});
     var unit = Math.max(1, o.unit_lots | 0);
     var dkey = day.date.replace(/-/g, "");
-    var entryStart = hm(o.entry_start), entryUntil = hm(o.entry_until);
-    var exitHalf = hm(o.exit_times[0]), exitFinal = hm(o.exit_times[o.exit_times.length - 1]);
+    var baseMin = hm(o.session_start);
+    function rel(m) { return (((m - baseMin) % 1440) + 1440) % 1440; }      // 離一場起點幾分鐘（夜盤跨午夜也單調）
+    var entryStart = rel(hm(o.entry_start)), entryUntil = rel(hm(o.entry_until));
+    var exitHalf = rel(hm(o.exit_times[0])), exitFinal = rel(hm(o.exit_times[o.exit_times.length - 1]));
     var hasHalf = o.exit_times.length > 1;
     var cap = o.capital * o.daily_loss_pct / 100;
     var closes = day.closes || [];
@@ -82,10 +85,11 @@
 
     for (var i = 0; i < day.t.length; i++) {
       var sec = day.t[i], price = day.p[i], eh = day.h[i], el = day.l[i];
-      var mins = Math.floor(sec / 60), hh = Math.floor(sec / 3600), mm = Math.floor(sec % 3600 / 60);
+      var mins = rel(Math.floor(sec / 60)), hh = Math.floor(sec / 3600) % 24, mm = Math.floor(sec % 3600 / 60);
       var first = st.n === 0; st.n++;
       var prevHigh = st.hi, prevLow = st.lo, last = st.last;
-      var bk = dkey + "-" + (hh < 10 ? "0" : "") + hh + ("0" + (Math.floor(mm / 5) * 5)).slice(-2);
+      var bk = baseMin === 0 ? dkey + "-" + (hh < 10 ? "0" : "") + hh + ("0" + (Math.floor(mm / 5) * 5)).slice(-2)
+                             : dkey + "-" + ("0000" + Math.floor(mins / 5) * 5).slice(-4);      // 夜盤：用離開盤的分鐘數當 5 分 K 的鍵，過午夜才不會倒退
       var lb = bars[bars.length - 1];
       if (lb && lb.key === bk) { lb.high = Math.max(lb.high, price); lb.low = Math.min(lb.low, price); lb.close = price; }
       else bars.push({ key: bk, open: price, high: price, low: price, close: price });

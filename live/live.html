@@ -66,7 +66,7 @@ svg text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
   </section>
 
   <section class="card">
-    <h2 style="font-size:15px;margin:0 0 8px">今天的訊號（新的在上面）</h2>
+    <h2 style="font-size:15px;margin:0 0 8px" id="evh">今天的訊號（新的在上面）</h2>
     <ul class="evlist" id="evlist"></ul>
   </section>
 
@@ -78,21 +78,35 @@ svg text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
 (function(){
 "use strict";
 var $=function(id){return document.getElementById(id);};
-var PRESETS=[
-  {id:"cur",name:"突破策略A（原版：加到 4 口）",o:{},note:""},
-  {id:"combo",name:"突破策略A1（振幅 1.0% + 3 口起最後加碼價 + 進 3 次）",o:{min_open_range_pct:1.0,max_entries:3,lf_lots:3},note:""}
-];
-var sel=$("preset"); PRESETS.forEach(function(p){ var o=document.createElement("option"); o.value=p.id; o.textContent=p.name; sel.appendChild(o); });
-sel.value="combo";   // 預設：振幅 1.0% + 3 口起最後加碼價 + 進 3 次（瀏覽器記住的選擇優先）
-try{ var saved=localStorage.getItem("livePreset"); if(saved&&PRESETS.some(function(p){return p.id===saved;})) sel.value=saved; }catch(e){}
-function setTitle(){ var n={cur:"突破策略A",combo:"突破策略A1"}[sel.value]||"突破策略（對照）"; $("ttl").textContent=n+" 即時看盤"; document.title=n+" 即時看盤"; }
-setTitle();
-sel.addEventListener("change",function(){ setTitle(); try{localStorage.setItem("livePreset",sel.value);}catch(e){} seen=null; refresh(true); });
+var NIGHT_BASE={session_start:"15:00",entry_start:"15:15",entry_until:"03:30",exit_times:["04:35","04:50"],active_range_pct:0.7,bar_range_pct:0.75,tick_jump_pct:0.2,min_open_range_pct:0.2};
+var PRESETS={
+  day:[
+    {id:"cur",name:"突破策略A（原版：加到 4 口）",o:{},note:""},
+    {id:"combo",name:"突破策略A1（振幅 1.0% + 3 口起最後加碼價 + 進 3 次）",o:{min_open_range_pct:1.0,max_entries:3,lf_lots:3},note:""}
+  ],
+  night:[
+    {id:"n2",name:"夜盤・進 2 次版（建議）",o:Object.assign({},NIGHT_BASE,{max_entries:2,lf_lots:3}),note:""},
+    {id:"n3",name:"夜盤・沿用日盤 A1（進 3 次）",o:Object.assign({},NIGHT_BASE,{max_entries:3,lf_lots:3}),note:""}
+  ]
+};
+var SESS="day";     // 目前這一場：day／night，由伺服器的 /api/today 決定（15:00 後自動換成夜盤）
+var sel=$("preset");
+function buildPresets(sess){
+  SESS=sess; sel.innerHTML="";
+  PRESETS[sess].forEach(function(p){ var o=document.createElement("option"); o.value=p.id; o.textContent=p.name; sel.appendChild(o); });
+  sel.value=sess==="night"?"n2":"combo";   // 預設：日盤 A1；夜盤進 2 次版（瀏覽器記住的選擇優先）
+  try{ var saved=localStorage.getItem("livePreset_"+sess); if(saved&&PRESETS[sess].some(function(p){return p.id===saved;})) sel.value=saved; }catch(e){}
+  setTitle();
+}
+function setTitle(){ var n={cur:"突破策略A",combo:"突破策略A1",n2:"突破策略 夜盤",n3:"突破策略 夜盤（對照）"}[sel.value]||"突破策略（對照）"; $("ttl").textContent=n+" 即時看盤"; document.title=n+" 即時看盤"; }
+buildPresets("day");
+sel.addEventListener("change",function(){ setTitle(); try{localStorage.setItem("livePreset_"+SESS,sel.value);}catch(e){} seen=null; refresh(true); });
 
 function sgn(n){ return (n>0?"+":n<0?"−":"")+Math.abs(Math.round(n)).toLocaleString("en-US"); }
 function cls(n){ return n>0?"gain":n<0?"loss":""; }
 function hm(sec){ return Engine.hhmm(sec); }
-function opts(){ var p=PRESETS.filter(function(x){return x.id===sel.value;})[0]; return Object.assign({},p.o); }
+function curPreset(){ return PRESETS[SESS].filter(function(x){return x.id===sel.value;})[0]||PRESETS[SESS][0]; }
+function opts(){ return Object.assign({},curPreset().o); }
 
 var last=null, seen=null, audio=null, tgOn=false, pushed={}, tgChain=Promise.resolve();
 fetch("/api/notify-status").then(function(x){return x.json();}).then(function(j){tgOn=!!j.enabled;}).catch(function(){});
@@ -107,14 +121,15 @@ function niceTicks(lo,hi,n){ var span=hi-lo||1,raw=span/n,mag=Math.pow(10,Math.f
 
 function draw(d,r,now){
   var W=1000,H=340,L=64,R=24,T=14,B=28, svg=$("chart"); svg.setAttribute("viewBox","0 0 "+W+" "+H);
-  var t0=8*3600+45*60,t1=13*3600+45*60;
+  var night=SESS==="night", t0=night?15*3600:8*3600+45*60, t1=night?29*3600:13*3600+45*60;
   var prices=d.p.slice(); if(now) prices.push(now.price); if(r.pos){ prices.push(r.pos.stop,r.pos.avg); }
   if(!prices.length){ svg.innerHTML=""; return; }
   var lo=Math.min.apply(null,prices),hi=Math.max.apply(null,prices),pad=(hi-lo)*0.08||5; lo-=pad; hi+=pad;
   function X(s){return L+(W-L-R)*((s-t0)/(t1-t0));} function Y(v){return T+(H-T-B)*(1-(v-lo)/(hi-lo));}
   var h="";
   niceTicks(lo,hi,5).forEach(function(v){ h+="<line x1='"+L+"' x2='"+(W-R)+"' y1='"+Y(v)+"' y2='"+Y(v)+"' stroke='var(--line)'/><text x='"+(L-8)+"' y='"+(Y(v)+4)+"' text-anchor='end'>"+v.toLocaleString("en-US")+"</text>"; });
-  [9,10,11,12,13].forEach(function(x){ h+="<text x='"+X(x*3600)+"' y='"+(H-8)+"' text-anchor='middle'>"+x+":00</text>"; });
+  (night?[16,18,20,22,24,26,28]:[9,10,11,12,13]).forEach(function(x){ h+="<text x='"+X(x*3600)+"' y='"+(H-8)+"' text-anchor='middle'>"+(x%24)+":00</text>"; });
+  if(night) h+="<line x1='"+X(22.5*3600)+"' x2='"+X(22.5*3600)+"' y1='"+T+"' y2='"+(H-B)+"' stroke='var(--warn)' stroke-dasharray='4 4'/><text x='"+(X(22.5*3600)+4)+"' y='"+(T+10)+"' style='fill:var(--warn)'>美股開盤 22:30</text>";
   if(r.pos){
     h+="<line x1='"+L+"' x2='"+(W-R)+"' y1='"+Y(r.pos.avg)+"' y2='"+Y(r.pos.avg)+"' stroke='var(--accent)' stroke-dasharray='6 4'/><text x='"+(L+6)+"' y='"+(Y(r.pos.avg)-4)+"' text-anchor='start' style='fill:var(--accent)'>均價 "+r.pos.avg.toFixed(1)+"</text>";
     h+="<line x1='"+L+"' x2='"+(W-R)+"' y1='"+Y(r.pos.stop)+"' y2='"+Y(r.pos.stop)+"' stroke='var(--warn)' stroke-dasharray='3 3'/><text x='"+(W-R)+"' y='"+(Y(r.pos.stop)+13)+"' text-anchor='end' style='fill:var(--warn)'>停損 "+r.pos.stop.toFixed(1)+"</text>";
@@ -135,24 +150,26 @@ function draw(d,r,now){
 function tile(k,v,s,c){ return "<div class='tile'><div class='k'>"+k+"</div><div class='v num "+(c||"")+"'>"+v+"</div><div class='s'>"+(s||"")+"</div></div>"; }
 
 function render(snap, force){
+  var sess=snap.session==="night"?"night":"day";
+  if(sess!==SESS){ buildPresets(sess); seen=null; pushed={}; force=true; }        // 15:00 後換夜盤、05:00 後換回日盤
   var d={date:snap.date,t:snap.t,p:snap.p,h:snap.h,l:snap.l,closes:snap.closes};
   var now=snap.now, r=Engine.run(d,opts());
   // 連線狀態
   var conn=$("conn"), tnow=new Date(), sec=tnow.getHours()*3600+tnow.getMinutes()*60+tnow.getSeconds();
   $("clock").textContent=tnow.toLocaleTimeString("zh-TW",{hour12:false});
-  var inSession=sec>=8*3600+45*60&&sec<=13*3600+45*60;
+  var inSession=SESS==="night"?(sec>=15*3600||sec<=5*3600):(sec>=8*3600+45*60&&sec<=13*3600+45*60);
   if(snap.ageSec==null){ conn.className="pill idle"; conn.textContent=inSession?"還沒收到報價":"非盤中"; }
   else if(snap.ageSec>60&&inSession){ conn.className="pill bad"; conn.textContent="報價中斷 "+Math.round(snap.ageSec)+" 秒"; }
   else { conn.className="pill ok"; conn.textContent="報價正常（"+Math.round(snap.ageSec)+" 秒前）"; }
   // 橫幅
   var b=$("banner"), txt;
-  if(!d.t.length&&!now){ txt="等待報價…（08:45 開盤；用 --demo 可先重播看看）"; b.className="banner"; }
+  if(!d.t.length&&!now){ txt=SESS==="night"?"夜盤等待報價…（15:00 開盤到隔天 05:00；用 --demo 日期N 可先重播看看）":"等待報價…（08:45 開盤；用 --demo 可先重播看看）"; b.className="banner"; }
   else if(r.pos){
     var lg=r.pos.dir==="long"; b.className="banner pos";
     txt="持倉中：<b class='"+(lg?"gain":"loss")+"'>"+(lg?"做多":"做空")+" "+r.pos.lots+" 口</b>，均價 <span class='num'>"+r.pos.avg.toFixed(1)+"</span>，停損 <span class='num'>"+r.pos.stop.toFixed(1)+"</span>，浮動 <b class='num "+cls(r.pos.unreal)+"'>"+(r.pos.unreal>=0?"+":"−")+Math.abs(Math.round(r.pos.unreal))+" 點</b>";
-  } else if(r.halted){ txt="今天已達虧損上限，不再進場"; b.className="banner"; }
-  else if(r.entries){ txt="空手（今天已進場 "+r.entries+" 次，淨損益 "+sgn(r.twd)+" 元）"; b.className="banner"; }
-  else { txt="空手，等待突破今日高低點"+(r.qualified?"":"（振幅還沒到加碼門檻）"); b.className="banner"; }
+  } else if(r.halted){ txt=(SESS==="night"?"本場":"今天")+"已達虧損上限，不再進場"; b.className="banner"; }
+  else if(r.entries){ txt="空手（"+(SESS==="night"?"本場":"今天")+"已進場 "+r.entries+" 次，淨損益 "+sgn(r.twd)+" 元）"; b.className="banner"; }
+  else { txt="空手，等待突破"+(SESS==="night"?"本場":"今日")+"高低點"+(r.qualified?"":"（振幅還沒到加碼門檻）"); b.className="banner"; }
   b.innerHTML=txt;
   // 新訊號
   var ids=r.events.map(function(e){return e.i+e.kind;});
@@ -163,7 +180,7 @@ function render(snap, force){
   if(tgOn&&d.date) r.events.forEach(function(e){      // Telegram：本機程式幫忙送；同一個訊號只會送一次（以訊號 id 去重）
     if(e.kind==="盤面") return;
     var key=d.date+"|"+sel.value+"|"+e.i+e.kind; if(pushed[key]) return;
-    var pn=(PRESETS.filter(function(x){return x.id===sel.value;})[0]||{}).name||"";
+    var pn=curPreset().name||"";
     var txt="【突破策略A｜"+pn+"】"+e.time+" "+e.kind+" "+Math.round(e.price).toLocaleString("en-US")+"\n"+e.text+"\n（計畫帳模擬，不是下單）";
     tgChain=tgChain.then(function(){            // 一則一則依時間順序送，Telegram 才不會亂序
       return fetch("/api/notify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:key,text:txt})})
@@ -175,9 +192,10 @@ function render(snap, force){
   var rng=(open&&hi&&lo)?(hi-lo)/open*100:null;
   $("tiles").innerHTML=
     tile("最新價",px?px.toLocaleString("en-US"):"–",now?hm(now.sec)+" 更新":"")+
-    tile("今日高 ／ 低",(hi?hi.toLocaleString("en-US"):"–")+" ／ "+(lo?lo.toLocaleString("en-US"):"–"),rng?"振幅 "+rng.toFixed(2)+"%":"")+
-    tile("今天進場／加碼",r.entries+" ／ "+r.adds,"收盤前會自動出場")+
-    tile("今日淨損益（元）",sgn(r.twd),"已扣手續費與期交稅",cls(r.twd));
+    tile((SESS==="night"?"本場":"今日")+"高 ／ 低",(hi?hi.toLocaleString("en-US"):"–")+" ／ "+(lo?lo.toLocaleString("en-US"):"–"),rng?"振幅 "+rng.toFixed(2)+"%":"")+
+    tile((SESS==="night"?"本場":"今天")+"進場／加碼",r.entries+" ／ "+r.adds,"收盤前會自動出場")+
+    tile((SESS==="night"?"本場":"今日")+"淨損益（元）",sgn(r.twd),"已扣手續費與期交稅",cls(r.twd));
+  $("evh").textContent=(SESS==="night"?"本場":"今天")+"的訊號（新的在上面）";
   draw(d,r,now);
   var li=""; r.events.slice().reverse().forEach(function(e,i){
     var isNew=fresh.indexOf(e.i+e.kind)>=0;
