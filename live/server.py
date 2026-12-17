@@ -122,6 +122,22 @@ def closes_before(date: str) -> list[float]:
     return [days[k] for k in sorted(days)][-10:]
 
 
+def daily_days(limit: int = 40) -> list[dict]:
+    """日K用：近 limit 個日盤的報價（歷史檔 HIST 覆蓋同日的本機檔；夜盤檔不算）。頁面用同一份引擎重播每一天，在日K上標出那天的結果。"""
+    days = {}
+    for folder in (LIVE, HIST):
+        for p in folder.glob("*.json"):
+            if p.stem.endswith("N") or p.stem.endswith(".sent"):
+                continue
+            try:
+                d = json.loads(p.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            if d.get("p"):
+                days[p.stem] = {"date": p.stem, "t": d["t"], "p": d["p"], "h": d["h"], "l": d["l"]}
+    return [days[k] for k in sorted(days)][-limit:]
+
+
 # ---------------------------------------------------------------- 報價來源
 class Hub:
     """日盤、夜盤各一個 Store（以標籤分開存檔）；頁面看到的永遠是「現在這一場」。--demo 時固定看重播的那一場。"""
@@ -266,6 +282,8 @@ def make_handler(hub: Hub):
             path = self.path.split("?")[0]
             if path == "/api/notify-status":
                 return self._send(200, json.dumps({"enabled": hub.notifier().enabled}).encode(), "application/json")
+            if path == "/api/daily":
+                return self._send(200, json.dumps(daily_days(), separators=(",", ":")).encode(), "application/json; charset=utf-8")
             if path == "/api/today":
                 return self._send(200, json.dumps(hub.store().snapshot()).encode(), "application/json; charset=utf-8")
             files = {"/": (ROOT / "live" / "live.html", "text/html; charset=utf-8"),

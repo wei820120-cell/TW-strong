@@ -39,6 +39,9 @@ svg text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
 .evlist li{display:grid;grid-template-columns:62px 52px 70px 1fr;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line)}
 .evlist li.new{background:var(--accent-soft)}
 .note{font-size:12.5px;color:var(--muted)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.tab{font:inherit;font-size:13px;padding:3px 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--muted);cursor:pointer}
+.tab.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
 .warn{background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:13px}
 </style>
 </head>
@@ -62,6 +65,7 @@ svg text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
       <label><input type="checkbox" id="beep" checked> 有新訊號時響一聲</label>
       <span class="note" id="presetNote"></span>
     </div>
+    <div class="tabs" id="tabs"></div>
     <svg id="chart" role="img" aria-label="今天的價格走勢與進出場位置" style="width:100%;height:auto;display:block"></svg>
   </section>
 
@@ -119,10 +123,12 @@ document.addEventListener("click",function(){ try{ if(audio&&audio.state==="susp
 
 function niceTicks(lo,hi,n){ var span=hi-lo||1,raw=span/n,mag=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/mag,step=(f<1.5?1:f<3?2:f<7?5:10)*mag,out=[]; for(var v=Math.ceil(lo/step)*step;v<=hi+1e-9;v+=step) out.push(Math.round(v)); return out; }
 
-function draw(d,r,now){
+function draw(d,r,now,n){
   var W=1000,H=340,L=64,R=24,T=14,B=28, svg=$("chart"); svg.setAttribute("viewBox","0 0 "+W+" "+H);
   var night=SESS==="night", t0=night?15*3600:8*3600+45*60, t1=night?29*3600:13*3600+45*60;
-  var prices=d.p.slice(); if(now) prices.push(now.price); if(r.pos){ prices.push(r.pos.stop,r.pos.avg); }
+  var bars=n?makeBars(d,now,n):null, prices;
+  if(n){ prices=[]; bars.forEach(function(b){ prices.push(b.h,b.l); }); } else { prices=d.p.slice(); if(now) prices.push(now.price); }
+  if(r.pos){ prices.push(r.pos.stop,r.pos.avg); }
   if(!prices.length){ svg.innerHTML=""; return; }
   var lo=Math.min.apply(null,prices),hi=Math.max.apply(null,prices),pad=(hi-lo)*0.08||5; lo-=pad; hi+=pad;
   function X(s){return L+(W-L-R)*((s-t0)/(t1-t0));} function Y(v){return T+(H-T-B)*(1-(v-lo)/(hi-lo));}
@@ -134,8 +140,13 @@ function draw(d,r,now){
     h+="<line x1='"+L+"' x2='"+(W-R)+"' y1='"+Y(r.pos.avg)+"' y2='"+Y(r.pos.avg)+"' stroke='var(--accent)' stroke-dasharray='6 4'/><text x='"+(L+6)+"' y='"+(Y(r.pos.avg)-4)+"' text-anchor='start' style='fill:var(--accent)'>均價 "+r.pos.avg.toFixed(1)+"</text>";
     h+="<line x1='"+L+"' x2='"+(W-R)+"' y1='"+Y(r.pos.stop)+"' y2='"+Y(r.pos.stop)+"' stroke='var(--warn)' stroke-dasharray='3 3'/><text x='"+(W-R)+"' y='"+(Y(r.pos.stop)+13)+"' text-anchor='end' style='fill:var(--warn)'>停損 "+r.pos.stop.toFixed(1)+"</text>";
   }
-  if(d.t.length) h+="<path d='"+d.t.map(function(s,i){return (i?"L":"M")+X(s).toFixed(1)+" "+Y(d.p[i]).toFixed(1);}).join("")+"' fill='none' stroke='var(--ink)' stroke-width='1.4'/>";
-  if(now) h+="<circle cx='"+X(now.sec)+"' cy='"+Y(now.price)+"' r='4' fill='var(--accent)'/>";
+  if(n){
+    var bw=(W-L-R)*(n*60)/(t1-t0), bodyW=Math.max(1,Math.min(14,bw*0.7));
+    bars.forEach(function(b){ var x=X(b.s+n*30), up=b.c>=b.o, c=up?"var(--gain)":"var(--loss)", yo=Y(b.o), yc=Y(b.c);
+      h+="<line x1='"+x.toFixed(1)+"' x2='"+x.toFixed(1)+"' y1='"+Y(b.h).toFixed(1)+"' y2='"+Y(b.l).toFixed(1)+"' stroke='"+c+"'/>"+
+         "<rect x='"+(x-bodyW/2).toFixed(1)+"' y='"+Math.min(yo,yc).toFixed(1)+"' width='"+bodyW.toFixed(1)+"' height='"+Math.max(1,Math.abs(yo-yc)).toFixed(1)+"' fill='"+c+"'><title>"+hm(b.s)+"  開 "+b.o+" 高 "+b.h+" 低 "+b.l+" 收 "+b.c+"</title></rect>"; });
+  } else if(d.t.length) h+="<path d='"+d.t.map(function(s,i){return (i?"L":"M")+X(s).toFixed(1)+" "+Y(d.p[i]).toFixed(1);}).join("")+"' fill='none' stroke='var(--ink)' stroke-width='1.4'/>";
+  if(now&&!n) h+="<circle cx='"+X(now.sec)+"' cy='"+Y(now.price)+"' r='4' fill='var(--accent)'/>";
   r.events.forEach(function(e){
     if(e.kind==="盤面") return; var x=X(e.sec),y=Y(e.price);
     if(e.kind==="進場"){ var lg=e.text.indexOf("做多")>=0, c=lg?"var(--gain)":"var(--loss)";
@@ -147,6 +158,40 @@ function draw(d,r,now){
   svg.innerHTML=h;
 }
 
+function makeBars(d,now,n){          // 把 20 秒一筆的報價合成 n 分 K（高低是取樣點的高低，不是逐筆的）
+  var w=n*60, ts=d.t.slice(), ps=d.p.slice(), bars=[], cur=null;
+  if(now&&(!ts.length||now.sec>ts[ts.length-1])){ ts.push(now.sec); ps.push(now.price); }
+  for(var i=0;i<ts.length;i++){ var k=Math.floor(ts[i]/w);
+    if(cur&&cur.k===k){ cur.h=Math.max(cur.h,ps[i]); cur.l=Math.min(cur.l,ps[i]); cur.c=ps[i]; }
+    else { cur={k:k,s:k*w,o:ps[i],h:ps[i],l:ps[i],c:ps[i]}; bars.push(cur); } }
+  return bars;
+}
+var VIEWS=[["line","走勢線"],["1","1分K"],["5","5分K"],["15","15分K"],["30","30分K"],["d","日K"]], VIEW="line", ctx=null, DAILY=null, dailyAt=0;
+try{ var sv=localStorage.getItem("liveView"); if(sv&&VIEWS.some(function(v){return v[0]===sv;})) VIEW=sv; }catch(e){}
+function buildTabs(){ $("tabs").innerHTML=VIEWS.map(function(v){ return "<button class='tab"+(v[0]===VIEW?" on":"")+"' data-v='"+v[0]+"'>"+v[1]+"</button>"; }).join(""); }
+$("tabs").addEventListener("click",function(e){ var v=e.target.getAttribute&&e.target.getAttribute("data-v"); if(!v) return; VIEW=v;
+  try{localStorage.setItem("liveView",VIEW);}catch(x){} buildTabs(); if(VIEW==="d") loadDaily(); redraw(); });
+function loadDaily(){ if(DAILY&&Date.now()-dailyAt<300000) return; dailyAt=Date.now();
+  fetch("/api/daily",{cache:"no-store"}).then(function(x){return x.json();}).then(function(j){ DAILY=j; if(VIEW==="d") redraw(); }).catch(function(){}); }
+function redraw(){ if(!ctx) return; if(VIEW==="d") drawDaily(); else draw(ctx.d,ctx.r,ctx.now,VIEW==="line"?0:+VIEW); }
+function drawDaily(){          // 日K：每根是一天的日盤；上方的圓點＝那一天用目前日盤策略重播的結果（紅＝賺、綠＝賠、灰＝沒進場）
+  var W=1000,H=340,L=64,R=24,T=14,B=34, svg=$("chart"); svg.setAttribute("viewBox","0 0 "+W+" "+H);
+  var days=(DAILY||[]).slice();
+  if(!days.length){ svg.innerHTML="<text x='"+W/2+"' y='"+H/2+"' text-anchor='middle'>讀取日K中…</text>"; return; }
+  var base=SESS==="day"?opts():Object.assign({},PRESETS.day[1].o);
+  var closes=[]; days.forEach(function(x){ x.closes=closes.slice(-10); closes.push(x.p[x.p.length-1]); x.r=Engine.run(x,base); x.o=x.p[0]; x.hi=Math.max.apply(null,x.h); x.lo=Math.min.apply(null,x.l); x.c=x.p[x.p.length-1]; });
+  var lo=Math.min.apply(null,days.map(function(x){return x.lo;})), hi=Math.max.apply(null,days.map(function(x){return x.hi;})), pad=(hi-lo)*0.08||5; lo-=pad; hi+=pad+(hi-lo)*0.06;
+  var n=days.length, step=(W-L-R)/n, bw=Math.max(3,Math.min(18,step*0.65));
+  function X(i){return L+step*(i+0.5);} function Y(v){return T+(H-T-B)*(1-(v-lo)/(hi-lo));}
+  var h=""; niceTicks(lo,hi,5).forEach(function(v){ h+="<line x1='"+L+"' x2='"+(W-R)+"' y1='"+Y(v)+"' y2='"+Y(v)+"' stroke='var(--line)'/><text x='"+(L-8)+"' y='"+(Y(v)+4)+"' text-anchor='end'>"+v.toLocaleString("en-US")+"</text>"; });
+  days.forEach(function(x,i){ var up=x.c>=x.o, c=up?"var(--gain)":"var(--loss)", yo=Y(x.o), yc=Y(x.c), r=x.r;
+    var tip=x.date+"  開 "+x.o+" 高 "+x.hi+" 低 "+x.lo+" 收 "+x.c+"  ｜ 進場 "+r.entries+" 次、淨損益 "+Math.round(r.twd)+" 元";
+    h+="<line x1='"+X(i)+"' x2='"+X(i)+"' y1='"+Y(x.hi)+"' y2='"+Y(x.lo)+"' stroke='"+c+"'/><rect x='"+(X(i)-bw/2)+"' y='"+Math.min(yo,yc)+"' width='"+bw+"' height='"+Math.max(1,Math.abs(yo-yc))+"' fill='"+c+"'><title>"+tip+"</title></rect>";
+    h+="<circle cx='"+X(i)+"' cy='"+(Y(x.hi)-9)+"' r='3.5' fill='"+(r.entries?(r.twd>0?"var(--gain)":r.twd<0?"var(--loss)":"var(--muted)"):"none")+"' stroke='"+(r.entries?"none":"var(--line)")+"'><title>"+tip+"</title></circle>";
+    if(i%Math.ceil(n/8)===0||i===n-1) h+="<text x='"+X(i)+"' y='"+(H-8)+"' text-anchor='middle'>"+x.date.slice(5)+"</text>";
+  });
+  svg.innerHTML=h;
+}
 function tile(k,v,s,c){ return "<div class='tile'><div class='k'>"+k+"</div><div class='v num "+(c||"")+"'>"+v+"</div><div class='s'>"+(s||"")+"</div></div>"; }
 
 function render(snap, force){
@@ -196,7 +241,7 @@ function render(snap, force){
     tile((SESS==="night"?"本場":"今天")+"進場／加碼",r.entries+" ／ "+r.adds,"收盤前會自動出場")+
     tile((SESS==="night"?"本場":"今日")+"淨損益（元）",sgn(r.twd),"已扣手續費與期交稅",cls(r.twd));
   $("evh").textContent=(SESS==="night"?"本場":"今天")+"的訊號（新的在上面）";
-  draw(d,r,now);
+  ctx={d:d,r:r,now:now}; redraw();
   var li=""; r.events.slice().reverse().forEach(function(e,i){
     var isNew=fresh.indexOf(e.i+e.kind)>=0;
     li+="<li"+(isNew?" class='new'":"")+"><span class='num'>"+e.time+"</span><span>"+e.kind+"</span><span class='num'>"+Math.round(e.price).toLocaleString("en-US")+"</span><span></span></li>";
@@ -209,6 +254,7 @@ function refresh(force){
   fetch("/api/today",{cache:"no-store"}).then(function(x){return x.json();}).then(function(s){ last=s; render(s,force); })
     .catch(function(){ var c=$("conn"); c.className="pill bad"; c.textContent="連不到本機伺服器（server.py 有在跑嗎？）"; });
 }
+buildTabs(); if(VIEW==="d") loadDaily();
 refresh(true); setInterval(function(){ refresh(false); },3000);
 })();
 </script>
