@@ -23,6 +23,7 @@ SITE = ROOT / "site"
 TZ = timezone(timedelta(hours=8))
 STEP = 20
 OPEN_S, CLOSE_S = 8 * 3600 + 45 * 60, 13 * 3600 + 45 * 60
+STALE_S = 180                                       # 盤中成交價、最高、最低連續這麼多秒完全沒變 → 警告報價停止更新
 N_OPEN_S, N_CLOSE_S = 15 * 3600, 29 * 3600          # 夜盤 15:00 → 隔天 05:00（秒數連續算，過午夜加 86400，才會一路遞增）
 
 
@@ -56,6 +57,8 @@ class Store:
         self.bucket = None
         self.cur = None            # 目前這一段最後一次讀數 (sec, price, hi, lo)
         self.last_seen = None      # 最後一次收到讀數的時間（給頁面判斷報價有沒有中斷）
+        self.chg = None            # 成交價、最高、最低「最後一次有變動」的時間（報價凍結時 Excel 仍讀得到格子，只能靠數字不動來發現）
+        self.last_vals = None
         self.hi = self.lo = None
         LIVE.mkdir(parents=True, exist_ok=True)
         path = LIVE / f"{date}.json"
@@ -76,6 +79,8 @@ class Store:
             hi = max(x for x in (price, hi, self.hi) if x is not None)
             lo = min(x for x in (price, lo, self.lo) if x is not None)
             self.hi, self.lo = hi, lo
+            if (price, hi, lo) != self.last_vals:
+                self.last_vals = (price, hi, lo); self.chg = time.time()
             b = sec // STEP
             if self.cur and self.bucket is not None and b != self.bucket:
                 self._commit()
@@ -100,9 +105,10 @@ class Store:
         with self.lock:
             cur = {"sec": self.cur[0], "price": self.cur[1], "hi": self.cur[2], "lo": self.cur[3]} if self.cur else None
             age = None if self.last_seen is None else round(time.time() - self.last_seen, 1)
+            chg = None if self.chg is None else round(time.time() - self.chg, 1)
             return {"date": self.date, "session": "night" if self.night else "day",
                     "t": list(self.t), "p": list(self.p), "h": list(self.h), "l": list(self.l),
-                    "closes": closes_before(self.date), "now": cur, "ageSec": age}
+                    "closes": closes_before(self.date), "now": cur, "ageSec": age, "chgSec": chg}
 
 
 def closes_before(date: str) -> list[float]:
@@ -174,7 +180,7 @@ def source_excel(hub: Hub, a) -> None:
         import win32com.client
     except ImportError:
         print("找不到 pywin32：請先執行  pip install pywin32", file=sys.stderr); return
-    xl, warned, phase, label0, warned_night = None, 0, None, None, False
+    xl, warned, phase, label0, warned_night, warned_stale = None, 0, None, None, False, 0
     while True:
         now = datetime.now(TZ)
         label, kind = session_of(now)
@@ -202,7 +208,10 @@ def source_excel(hub: Hub, a) -> None:
                 price = num(cells[0])
                 if price:
                     sec = now.hour * 3600 + now.minute * 60 + now.second
-                    hub.store(label).add(sec, price, num(cells[1]), num(cells[2]))
+                    st = hub.store(label); st.add(sec, price, num(cells[1]), num(cells[2]))
+                    if st.chg and time.time() - st.chg >= STALE_S and time.time() - warned_stale >= 60:
+                        warned_stale = time.time()
+                        print(f"⚠ 報價已 {int((time.time() - st.chg) // 60)} 分鐘完全沒變動（XQ 斷線、被登出，或 Excel 凍結？請檢查 XQ，必要時重新輸出報價精靈）", file=sys.stderr)
                 elif time.time() - warned > 30:
                     warned = time.time(); print("Excel 的價格儲存格現在不是數字（XQ 還沒連上？）", file=sys.stderr)
             except Exception as e:                      # Excel 關掉、重開、COM 忙線：下一輪重連
@@ -285,7 +294,9 @@ def make_handler(hub: Hub):
             if path == "/api/daily":
                 return self._send(200, json.dumps(daily_days(), separators=(",", ":")).encode(), "application/json; charset=utf-8")
             if path == "/api/today":
-                return self._send(200, json.dumps(hub.store().snapshot()).encode(), "application/json; charset=utf-8")
+                snap = hub.store().snapshot()
+                snap["live"] = hub.fixed is None                 # 重播（--demo）時不做停滯警告
+                return self._send(200, json.dumps(snap).encode(), "application/json; charset=utf-8")
             files = {"/": (ROOT / "live" / "live.html", "text/html; charset=utf-8"),
                      "/engine.js": (SITE / "engine.js", "application/javascript; charset=utf-8")}
             if path in files and files[path][0].exists():
