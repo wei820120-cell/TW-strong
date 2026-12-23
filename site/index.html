@@ -95,6 +95,9 @@ svg text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
       <h2>預設組合</h2>
       <div class="chips" id="presets" role="group" aria-label="預設組合"></div>
       <p class="note" id="presetNote" style="margin:10px 0 0"></p>
+      <h2 style="margin-top:16px">滑價（更貼近實際成交）</h2>
+      <div class="chips" id="slips" role="group" aria-label="滑價"></div>
+      <p class="note" style="margin:10px 0 0">每口、每次進場／加碼／出場各吃幾點（1 點＝10 元）。0 是理想成交；實際快市場的停損常滑 10 點以上，這裡是平均估計。</p>
     </section>
     <section class="card" id="paramsCard" hidden>
       <h2>參數</h2>
@@ -230,10 +233,13 @@ function readForm(){
 }
 function toOpts(p){
   var o=Object.assign({},p);
-  o.exit_times=[p.exit_half,p.exit_final]; o.tax_rate=p.tax_per100k/100000;
+  o.exit_times=[p.exit_half,p.exit_final]; o.tax_rate=p.tax_per100k/100000; o.slip_pts=SLIP;
   o.max_lots=Math.max(1,Math.round(p.max_lots)); o.max_entries=Math.max(1,Math.round(p.max_entries));
   return o;
 }
+var SLIP=0;
+(function(){ var box=$("slips"); [0,1,2,3,5].forEach(function(v){ var b=document.createElement("button"); b.type="button"; b.className="chip"; b.textContent=v===0?"不算":v+" 點"; b.dataset.v=v;
+  b.setAttribute("aria-pressed",String(v===SLIP)); b.addEventListener("click",function(){ SLIP=v; Array.prototype.forEach.call(box.children,function(x){x.setAttribute("aria-pressed",String(+x.dataset.v===SLIP));}); recomputeAll(); }); box.appendChild(b); }); })();
 function presetParams(pr){ var p=defaults(); Object.keys(pr.o).forEach(function(k){p[k]=pr.o[k];}); return p; }
 
 /* ---------- 資料 ---------- */
@@ -295,7 +301,7 @@ function render(){
     tile("去掉最好 1 天",sgn(s.noBest1),"去掉最好 2 天 "+sgn(s.noBest2),cls(s.noBest1))+
     tile("前半 ／ 後半",sgn(s.firstHalf)+" ／ "+sgn(s.secondHalf),"兩段都正才算穩",cls(Math.min(s.firstHalf,s.secondHalf)),true)+
     tile("平均賺 ／ 平均賠",sgn(s.avgWin)+" ／ "+sgn(s.avgLoss),"獲利因子 "+s.pf.toFixed(2),"",true)+
-    tile("手續費＋期交稅（元）",(s.fee+s.tax).toLocaleString("en-US"),"手續費 "+s.fee.toLocaleString("en-US")+"、稅 "+s.tax.toLocaleString("en-US"));
+    tile("手續費＋稅＋滑價（元）",(s.fee+s.tax+(s.slip||0)).toLocaleString("en-US"),"手續費 "+s.fee.toLocaleString("en-US")+"、稅 "+s.tax.toLocaleString("en-US")+"、滑價 "+(s.slip||0).toLocaleString("en-US"));
   drawEquity(res);
   drawMonthly(res);
   drawDays(res);
@@ -418,7 +424,7 @@ function drawDetail(res){
   var li="";
   if(!r.events.length) li="<li><span></span><span></span><span></span><span>這天沒有進場</span></li>";
   r.events.forEach(function(e){ li+="<li><span class='num'>"+e.time+"</span><span>"+e.kind+"</span><span class='num'>"+Math.round(e.price).toLocaleString("en-US")+"</span><span>"+e.text+"</span></li>"; });
-  $("evlist").innerHTML=li+"<li><span></span><span>合計</span><span></span><span>毛 "+sgn(r.gross)+"、手續費 "+r.fee+"、期交稅 "+r.tax+"、淨 <b class='"+cls(r.twd)+"'>"+sgn(r.twd)+"</b> 元"+(r.lotsLeft?"（收盤仍有 "+r.lotsLeft+" 口，照收盤價計）":"")+"</span></li>";
+  $("evlist").innerHTML=li+"<li><span></span><span>合計</span><span></span><span>毛 "+sgn(r.gross)+"、手續費 "+r.fee+"、期交稅 "+r.tax+(r.slip?"、滑價 "+r.slip:"")+"、淨 <b class='"+cls(r.twd)+"'>"+sgn(r.twd)+"</b> 元"+(r.lotsLeft?"（收盤仍有 "+r.lotsLeft+" 口，照收盤價計）":"")+"</span></li>";
 }
 
 /* ---------- 上傳期交所檔案 ---------- */
@@ -448,6 +454,7 @@ $("file").addEventListener("change",async function(ev){
   ev.target.value="";
 });
 
+function recomputeAll(){ recomputeBase(); render(); }
 function recomputeBase(){
   baselineRes=runAll(toOpts(presetParams(PRESETS[0])));
   PRESETS.forEach(function(pr){ presetRes[pr.id]=E.summarize(runAll(toOpts(presetParams(pr)))); });

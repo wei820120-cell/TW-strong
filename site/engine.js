@@ -7,6 +7,7 @@
     mult: 10,               // 每點元數（微台 10）
     fee_per_side: 20,       // 手續費：每口單邊
     tax_rate: 0.00002,      // 期交稅：十萬分之二，買賣各一次
+    slip_pts: 0,            // 滑價：每口、每次成交（進場／加碼／出場各算一次）吃掉幾點；0＝不算（理想成交）
     capital: 1000000, daily_loss_pct: 3.0,
     unit_lots: 1, max_lots: 4,
     active_range_pct: 1.0,  // 振幅達此 % 才准加碼
@@ -175,10 +176,11 @@
     var gross = pyRound(pts * o.mult);
     var fee = Math.round(fills * unit * 2 * o.fee_per_side);
     var tax = fills * 2 * halfUp(st.open * o.mult * unit * o.tax_rate);
+    var slip = Math.round(fills * unit * 2 * (o.slip_pts || 0) * o.mult);
     var pos = null;                       // 目前持倉（給即時頁面顯示用，不影響回測數字）
     if (st.lots) { var sg = st.dir === "long" ? 1 : -1; pos = { dir: st.dir, lots: st.lots, avg: st.avg, stop: stopPrice(lastP, sg), unreal: unreal(lastP) }; }
-    return { date: day.date, entries: st.entries, adds: st.adds, pts: pts, gross: gross, fee: fee, tax: tax,
-      twd: gross - fee - tax, lotsLeft: st.lots, events: ev, open: st.open, close: lastP, hi: st.hi, lo: st.lo,
+    return { date: day.date, entries: st.entries, adds: st.adds, pts: pts, gross: gross, fee: fee, tax: tax, slip: slip,
+      twd: gross - fee - tax - slip, lotsLeft: st.lots, events: ev, open: st.open, close: lastP, hi: st.hi, lo: st.lo,
       pos: pos, halted: st.halted, qualified: st.q, dir: st.dir };
   }
 
@@ -192,7 +194,7 @@
     return { n: n, net: net, wins: wins, winRate: n ? wins / n : 0, dd: dd, pf: l ? w / -l : 0,
       avgWin: wins ? w / wins : 0, avgLoss: n - wins ? l / (n - wins) : 0,
       noBest1: n ? net - sorted[0] : 0, noBest2: n > 1 ? net - sorted[0] - sorted[1] : 0,
-      firstHalf: sum(tw.slice(0, h)), secondHalf: sum(tw.slice(h)), fee: sum(results.map(function (r) { return r.fee; })), tax: sum(results.map(function (r) { return r.tax; })) };
+      firstHalf: sum(tw.slice(0, h)), secondHalf: sum(tw.slice(h)), fee: sum(results.map(function (r) { return r.fee; })), tax: sum(results.map(function (r) { return r.tax; })), slip: sum(results.map(function (r) { return r.slip || 0; })) };
   }
 
   var api = { DEF: DEF, run: run, summarize: summarize, hhmm: hhmm };
