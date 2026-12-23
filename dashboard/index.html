@@ -1,0 +1,879 @@
+<title>台股情報中心</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="台股情報中心：把台海期權（台指期、小台、微台與加權指數的走勢與K棒）、進出場帳、新聞組訊號、研究組標的、選股組每日強勢標的放在同一個有選單的頁面，可選日期查看近30天清單。像看盤與研究用的儀表板。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* 版面：左側選單＋右側內容（手機改底部分頁列）；配色：冷灰底、深藍強調；台股慣例 紅＝漲、綠＝跌 */
+:root{
+  --font:"Inter","Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --bg:#f2f4f8; --surface:#ffffff; --surface2:#f6f8fb; --ink:#101828; --ink2:#364152; --muted:#566782;
+  --line:#e1e6ee; --line2:#edf0f5; --grid:#e8ecf2; --axis:#7d8aa0;
+  --accent:#1f4fd1; --accent-soft:#e6edfd; --accent-ink:#ffffff;
+  --up:#c21f35; --up-text:#c21f35; --up-soft:#fdeaec;
+  --dn:#17a56b; --dn-text:#0b7a50; --dn-soft:#e2f4ec;
+  --warn-text:#8a5300; --warn-soft:#fff1d6;
+  --r:12px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0d1117; --surface:#161b23; --surface2:#1b212b; --ink:#e8ecf2; --ink2:#c1c9d6; --muted:#93a0b4;
+  --line:#262e3a; --line2:#1e2530; --grid:#232b36; --axis:#7d8aa0;
+  --accent:#7d9cff; --accent-soft:#1d2a4d; --accent-ink:#0d1117;
+  --up:#dd4257; --up-text:#ff7d8b; --up-soft:#3a1c23;
+  --dn:#32b87c; --dn-text:#4fd49a; --dn-soft:#12332a;
+  --warn-text:#f0b45a; --warn-soft:#3a2d12; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1117; --surface:#161b23; --surface2:#1b212b; --ink:#e8ecf2; --ink2:#c1c9d6; --muted:#93a0b4;
+  --line:#262e3a; --line2:#1e2530; --grid:#232b36; --axis:#7d8aa0;
+  --accent:#7d9cff; --accent-soft:#1d2a4d; --accent-ink:#0d1117;
+  --up:#dd4257; --up-text:#ff7d8b; --up-soft:#3a1c23;
+  --dn:#32b87c; --dn-text:#4fd49a; --dn-soft:#12332a;
+  --warn-text:#f0b45a; --warn-soft:#3a2d12; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.5;
+  -webkit-text-size-adjust:100%}
+.app{display:grid;grid-template-columns:208px minmax(0,1fr);gap:20px;max-width:1280px;margin:0 auto;
+  padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.rail{position:sticky;top:calc(16px + env(safe-area-inset-top,0px));align-self:start;background:var(--surface);
+  border:1px solid var(--line);border-radius:var(--r);padding:14px 10px 12px}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 8px 14px;border-bottom:1px solid var(--line2);margin-bottom:10px}
+.brand .mark{width:28px;height:28px;border-radius:8px;background:var(--accent);display:grid;place-items:center;color:var(--accent-ink)}
+.brand b{font-size:15px;letter-spacing:.02em}
+.brand small{display:block;color:var(--muted);font-size:11px;font-weight:400}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;
+  color:var(--ink2);font-size:14px;font-weight:500}
+.nav button:hover{background:var(--surface2)}
+.nav button[aria-current="page"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.nav svg,.tabbar svg{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.rail .foot{margin-top:14px;padding:10px 8px 0;border-top:1px solid var(--line2);color:var(--muted);font-size:11.5px;line-height:1.55}
+.main{min-width:0}
+.page-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 16px;margin:2px 0 14px}
+.page-head h1{margin:0;font-size:22px;letter-spacing:.01em;text-wrap:balance}
+.page-head p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.stamp{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--warn-soft);color:var(--warn-text);font-size:12px;font-weight:500}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;min-width:0}
+.card+.card,.stack>*+*{margin-top:14px}
+.card h2{margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.card h2 small{font-weight:400;color:var(--muted);font-size:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.row.sp{justify-content:space-between}
+.seg{display:inline-flex;background:var(--surface2);border:1px solid var(--line);border-radius:9px;padding:2px;gap:2px;max-width:100%;overflow-x:auto}
+.seg button{all:unset;box-sizing:border-box;cursor:pointer;padding:5px 11px;border-radius:7px;font-size:13px;color:var(--ink2);white-space:nowrap;font-weight:500}
+.seg button:hover:not(:disabled){background:var(--line2)}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--accent);box-shadow:0 0 0 1px var(--line),0 1px 2px rgba(15,23,42,.08);font-weight:600}
+.seg button:disabled{opacity:.4;cursor:not-allowed}
+.sel,.inp{font:inherit;font-size:13px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:32px;max-width:100%}
+.btn{all:unset;box-sizing:border-box;cursor:pointer;padding:5px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink2);font-size:13px;min-height:32px;display:inline-flex;align-items:center}
+.btn:hover:not(:disabled){background:var(--surface2)} .btn:disabled{opacity:.4;cursor:not-allowed}
+.nav button:focus-visible,.seg button:focus-visible,.btn:focus-visible,.sel:focus-visible,.inp:focus-visible,.chartbox:focus-visible,.tabbar button:focus-visible,summary:focus-visible,.link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chip{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;font-size:12px;line-height:1.6;background:var(--line2);color:var(--ink2);white-space:nowrap}
+.chip.up{background:var(--up-soft);color:var(--up-text)} .chip.dn{background:var(--dn-soft);color:var(--dn-text)}
+.chip.acc{background:var(--accent-soft);color:var(--accent)} .chip.warn{background:var(--warn-soft);color:var(--warn-text)}
+.up{color:var(--up-text)} .dn{color:var(--dn-text)} .muted{color:var(--muted)} .num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.hint{color:var(--muted);font-size:12.5px;margin:8px 0 0}
+.note{margin:10px 0 0;padding:9px 12px;border-radius:9px;background:var(--surface2);border:1px solid var(--line2);color:var(--ink2);font-size:12.5px}
+.note b{color:var(--ink)}
+.empty{padding:28px 12px;text-align:center;color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{background:var(--surface2);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;min-width:0}
+.kpi .l{color:var(--muted);font-size:12px}
+.kpi .v{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:2px;overflow-wrap:anywhere}
+.kpi .s{font-size:12px;color:var(--muted);margin-top:2px}
+.bigprice{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.bigprice .p{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.bigprice .c{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.readout{display:flex;flex-wrap:wrap;gap:2px 14px;min-height:22px;margin:10px 0 4px;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink2)}
+.readout b{font-weight:600;color:var(--ink)} .readout .k{color:var(--muted);margin-right:4px}
+.chartbox{position:relative;min-width:0;touch-action:pan-y;border-radius:8px}
+.chartbox svg{display:block;width:100%;height:auto;overflow:visible}
+svg .grid line{stroke:var(--grid);stroke-width:1} svg .tick{stroke:var(--axis);stroke-width:1}
+svg .ylab text,svg .xlab text{fill:var(--muted);font-size:11px;font-variant-numeric:tabular-nums;font-family:var(--font)}
+svg .ref{stroke:var(--axis);stroke-width:1} svg .ref.hl{stroke:var(--grid);stroke-width:1} svg .reflab{fill:var(--muted);font-size:10.5px;font-family:var(--font)}
+svg .band{fill:var(--accent);opacity:.09}
+svg .wick{stroke-width:1} svg .wick.up{stroke:var(--up)} svg .wick.dn{stroke:var(--dn)} svg .wick.flat{stroke:var(--axis)}
+svg .body.up{fill:var(--up)} svg .body.dn{fill:var(--dn)} svg .body.flat{fill:var(--axis)}
+svg .ln{fill:none;stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round}
+svg .area{opacity:.1}
+svg .mk{stroke:var(--surface);stroke-width:1.5;paint-order:stroke}
+svg .cv,svg .ch{stroke:var(--ink2);stroke-width:1;stroke-dasharray:3 3;opacity:.55}
+svg .plab{fill:var(--ink)} svg .plabt{fill:var(--surface);font-size:11px;font-variant-numeric:tabular-nums;font-family:var(--font)}
+svg .volbar.up{fill:var(--up);opacity:.55} svg .volbar.dn{fill:var(--dn);opacity:.55}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink2);margin:6px 0 2px}
+.legend i{display:inline-block;width:14px;height:0;border-top:2px solid;vertical-align:middle;margin-right:5px}
+.legend em{font-style:normal;display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;margin-right:5px}
+.scroll{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{position:sticky;top:0;background:var(--surface);text-align:left;font-weight:600;color:var(--muted);font-size:12px;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:8px 10px;border-bottom:1px solid var(--line2);vertical-align:top;white-space:nowrap}
+.tbl td.wrap{white-space:normal}
+.tbl tr:hover td{background:var(--surface2)}
+.tbl .num,.tbl th.num{text-align:right}
+.tbl th button{all:unset;cursor:pointer;color:inherit;font:inherit}
+.tbl th button:focus-visible{outline:2px solid var(--accent)}
+.tbl .sticky{position:sticky;left:0;background:var(--surface);z-index:1}
+.tbl th.sticky{z-index:2}
+[hidden]{display:none!important}
+.tbl tr:hover .sticky{background:var(--surface2)}
+.tbl .wrap{white-space:normal;min-width:170px;max-width:300px;color:var(--ink2)}
+.tbl td.sticky{white-space:nowrap}
+.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tbl .code{font-variant-numeric:tabular-nums;color:var(--muted)}
+.list{list-style:none;margin:0;padding:0}
+.list>li{padding:10px 0;border-bottom:1px solid var(--line2)}
+.list>li:last-child{border-bottom:0}
+.newsrow{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px}
+.score{align-self:start;text-align:center;padding:3px 0;border-radius:8px;font-weight:600;font-size:13px;font-variant-numeric:tabular-nums;background:var(--line2);color:var(--ink2)}
+.score.up{background:var(--up-soft);color:var(--up-text)} .score.dn{background:var(--dn-soft);color:var(--dn-text)}
+.link{color:var(--ink);text-decoration:none;font-weight:500;overflow-wrap:anywhere}
+.link:hover{color:var(--accent);text-decoration:underline}
+.meta{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:4px;color:var(--muted);font-size:12px;align-items:center}
+details.topic{border-bottom:1px solid var(--line2);padding:2px 0}
+details.topic:last-child{border-bottom:0}
+details.topic>summary{list-style:none;cursor:pointer;padding:10px 0;display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px}
+details.topic>summary::-webkit-details-marker{display:none}
+details.topic>summary .car{color:var(--muted);transition:transform .15s}
+details.topic[open]>summary .car{transform:rotate(90deg)}
+details.topic .ttl{font-weight:600;overflow-wrap:anywhere}
+details.topic .one{color:var(--ink2);font-size:13px;margin-top:3px;overflow-wrap:anywhere}
+details.topic .body{padding:0 0 12px 26px}
+.bar{display:inline-block;height:6px;border-radius:3px;background:var(--accent);vertical-align:middle;margin-right:6px;opacity:.8}
+.tabbar{display:none}
+.skel{color:var(--muted);padding:40px 0;text-align:center}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+@media (max-width:900px){
+  .app{grid-template-columns:minmax(0,1fr);gap:0;padding-top:8px;padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+  .rail{display:none}
+  .page-head h1{font-size:19px}
+  .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);
+    border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
+  .tabbar button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 2px;border-radius:8px;
+    font-size:11.5px;color:var(--muted);font-weight:500}
+  .tabbar button[aria-current="page"]{color:var(--accent);background:var(--accent-soft);font-weight:600}
+  .bigprice .p{font-size:26px}
+  .card{padding:12px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+
+<div class="app">
+  <aside class="rail" aria-label="主選單">
+    <div class="brand"><div class="mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18l5-6 4 3 7-9"/></svg></div><div><b>台股情報中心</b><small>五個機器人，一個頁面</small></div></div>
+    <nav class="nav" id="nav" aria-label="頁面"></nav>
+    <div class="foot" id="railfoot"></div>
+  </aside>
+  <main class="main" id="main" tabindex="-1"><div class="skel">載入中…</div></main>
+</div>
+<nav class="tabbar" id="tabbar" aria-label="頁面（手機）"></nav>
+
+<script>
+(() => {
+'use strict';
+/* ───────── 小工具 ───────── */
+const NS = 'http://www.w3.org/2000/svg';
+const MINUS = '\u2212';
+const add = (e, kids) => { for (const k of kids.flat(Infinity)) { if (k == null || k === false) continue; e.append(k.nodeType ? k : document.createTextNode(String(k))); } return e; };
+const el = (tag, props, ...kids) => {
+  const e = document.createElement(tag);
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2).toLowerCase(), v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  return add(e, kids);
+};
+const sv = (tag, props, ...kids) => {
+  const e = document.createElementNS(NS, tag);
+  if (props) for (const [k, v] of Object.entries(props)) if (v != null) e.setAttribute(k, v);
+  return add(e, kids);
+};
+const fmt = (n, d = 0) => (n == null || Number.isNaN(+n)) ? '—' : Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const sfmt = (n, d = 0) => (n == null || Number.isNaN(+n)) ? '—' : (n > 0 ? '+' : n < 0 ? MINUS : '') + fmt(Math.abs(n), d);
+const dirc = n => n > 0 ? 'up' : n < 0 ? 'dn' : '';
+const WD = ['日', '一', '二', '三', '四', '五', '六'];
+const wd = d => WD[new Date(d + 'T12:00:00').getDay()];
+const md = d => d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : '—';
+const dlabel = d => d ? `${md(d)}（${wd(d)}）` : '—';
+const hhmm = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('twc:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('twc:' + k, JSON.stringify(v)); } catch (e) { /* 無痕視窗等情況：不記住就好 */ } },
+};
+const cache = new Map();
+const load = name => {
+  if (!cache.has(name)) cache.set(name, fetch(`data/${name}.json`).then(r => { if (!r.ok) throw new Error(`${name}.json ${r.status}`); return r.json(); }).catch(e => { cache.delete(name); throw e; }));
+  return cache.get(name);
+};
+const chip = (t, tone) => el('span', { class: 'chip' + (tone ? ' ' + tone : '') }, t);
+const seg = (opts, value, onChange, label) => {
+  const btns = opts.map(o => el('button', { type: 'button', 'aria-pressed': String(String(o.v) === String(value)), disabled: o.disabled, onclick: () => onChange(o.v) }, o.t));
+  btns.forEach((b, i) => { b.dataset.v = opts[i].v; });
+  const w = el('div', { class: 'seg', role: 'group', 'aria-label': label }, btns);
+  w.set = (v, dis) => btns.forEach((b, i) => { b.setAttribute('aria-pressed', String(b.dataset.v === String(v))); if (dis) b.disabled = !!dis[opts[i].v]; });
+  return w;
+};
+const select = (opts, value, onChange, label) => {
+  const s = el('select', { class: 'sel', 'aria-label': label, onchange: () => onChange(s.value) }, opts.map(o => el('option', { value: o.v }, o.t)));
+  s.value = value; return s;
+};
+const icon = name => {
+  const p = {
+    futures: 'M7 4v3M7 17v3M5.5 7h3v10h-3zM17 3v3M17 15v4M15.5 6h3v9h-3zM12 7v2M12 18v2M10.5 9h3v9h-3z',
+    trade: 'M4 8h13l-3.5-3.5M20 16H7l3.5 3.5',
+    news: 'M5 4h11a2 2 0 012 2v12a2 2 0 01-2 2H5zM8.5 8.5h6M8.5 12h6M8.5 15.5h3.5',
+    research: 'M9 3h6M10 3v6.2L5.2 17.3A2 2 0 007 20.3h10a2 2 0 001.8-3L14 9.2V3M8.5 14h7',
+    picks: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 16.5a4.5 4.5 0 100-9 4.5 4.5 0 000 9zM12 12.5v-.01',
+  }[name];
+  return sv('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, sv('path', { d: p }));
+};
+function table(cols, rows, opt = {}) {
+  const sortKey = opt.sort;
+  const head = el('tr', null, cols.map(c => {
+    const th = el('th', { class: c.cls || '', scope: 'col' });
+    if (c.sortBy && opt.onSort) th.append(el('button', { type: 'button', title: '點一下排序', onclick: () => opt.onSort(c.sortBy) }, c.h + (sortKey === c.sortBy ? (opt.desc ? ' ▾' : ' ▴') : '')));
+    else th.textContent = c.h;
+    if (c.sticky) th.classList.add('sticky');
+    return th;
+  }));
+  const body = el('tbody', null, rows.map(r => el('tr', null, cols.map(c => {
+    const v = c.v(r);
+    return el('td', { class: [c.cls, c.sticky ? 'sticky' : ''].filter(Boolean).join(' ') }, v);
+  }))));
+  return el('div', { class: 'scroll' }, el('table', { class: 'tbl' }, el('thead', null, head), body));
+}
+const clampCell = t => t ? el('div', { class: 'clamp', title: t }, t) : '';
+const pctCell = (n, d = 2) => n == null ? '—' : el('span', { class: dirc(n) }, sfmt(n, d) + '%');
+
+/* ───────── 圖表引擎（K 棒／折線／副圖長條；SVG） ───────── */
+function niceTicks(lo, hi, n) {
+  const span = hi - lo, raw = span / Math.max(1, n), mag = 10 ** Math.floor(Math.log10(raw)), norm = raw / mag;
+  const step = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * mag, t = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) t.push(+v.toFixed(6));
+  return t;
+}
+function drawChart(host, spec, cb) {
+  host.replaceChildren();
+  const W = Math.max(300, Math.floor(host.clientWidth || 640));
+  const H = spec.height || (W < 560 ? 300 : 400);
+  const M = { t: 12, r: 62, b: 26, l: 10 };
+  const volH = spec.vol ? Math.round(H * 0.2) : 0, gap = spec.vol ? 16 : 0;
+  const pw = W - M.l - M.r, ph = H - M.t - M.b - volH - gap;
+  const [x0, x1] = spec.domain;
+  const X = v => M.l + (v - x0) / (x1 - x0) * pw;
+  let lo = Infinity, hi = -Infinity;
+  const take = v => { if (v != null && Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } };
+  for (const b of spec.bars || []) { if (spec.kind === 'line') take(b.c); else { take(b.h); take(b.l); } }
+  for (const L of spec.lines || []) for (const p of L.pts) take(p.y);
+  for (const r of spec.refs || []) take(r.y);
+  if (!Number.isFinite(lo)) { host.append(el('div', { class: 'empty' }, '這一天沒有可畫的報價資料')); return null; }
+  const pad = (hi - lo) * 0.06 || 1; lo -= pad; hi += pad;
+  const Y = v => M.t + (hi - v) / (hi - lo) * ph;
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': spec.label || '走勢圖' });
+  const ticks = niceTicks(lo, hi, Math.max(3, Math.round(ph / 56)));
+  const g = sv('g', { class: 'grid' }), yl = sv('g', { class: 'ylab' });
+  for (const t of ticks) {
+    g.append(sv('line', { x1: M.l, x2: W - M.r, y1: Y(t), y2: Y(t) }));
+    yl.append(sv('text', { x: W - M.r + 6, y: Y(t) + 4 }, (spec.yFmt || fmt)(t)));
+  }
+  svg.append(g, yl);
+  const xl = sv('g', { class: 'xlab' });
+  const axisY = H - (volH ? 0 : 0) - M.b + 0;
+  let lastLab = -1e9;
+  for (const t of spec.ticks || []) {
+    const tx = X(t.x);
+    if (tx - lastLab < 58) continue;
+    lastLab = tx;
+    xl.append(sv('text', { x: tx, y: H - 8, 'text-anchor': 'middle' }, t.label));
+    svg.append(sv('line', { x1: tx, x2: tx, y1: H - M.b, y2: H - M.b + 4, class: 'tick' }));
+  }
+  svg.append(xl);
+  if (spec.band) svg.append(sv('rect', { x: X(spec.band.x0), y: M.t, width: Math.max(2, X(spec.band.x1) - X(spec.band.x0)), height: ph, class: 'band' }));
+  for (const r of spec.refs || []) {
+    const y = Y(r.y); if (y < M.t - 1 || y > M.t + ph + 1) continue;
+    svg.append(sv('line', { x1: M.l, x2: W - M.r, y1: y, y2: y, class: 'ref ' + (r.cls || ''), 'stroke-dasharray': r.dash ? '4 4' : null }));
+    if (r.label) svg.append(sv('text', { x: M.l + 4, y: y - 4, class: 'reflab' }, r.label));
+  }
+  const bars = spec.bars || [];
+  const spanPx = bars.length ? (bars[0].w / (x1 - x0)) * pw : pw;
+  const bw = Math.max(1.6, Math.min(18, spanPx * 0.72));
+  if (spec.kind === 'line') {
+    const pts = bars.filter(b => b.c != null);
+    if (pts.length) {
+      const d = pts.map((b, i) => `${i ? 'L' : 'M'}${X(b.x).toFixed(1)},${Y(b.c).toFixed(1)}`).join('');
+      const col = spec.color || 'var(--accent)';
+      if (spec.area !== false) svg.append(sv('path', { d: `${d}L${X(pts[pts.length - 1].x).toFixed(1)},${M.t + ph}L${X(pts[0].x).toFixed(1)},${M.t + ph}Z`, class: 'area', style: 'fill:' + col }));
+      svg.append(sv('path', { d, class: 'ln', style: 'stroke:' + col }));
+      const lb = pts[pts.length - 1];
+      svg.append(sv('circle', { cx: X(lb.x), cy: Y(lb.c), r: 3.5, style: 'fill:' + col + ';stroke:var(--surface);stroke-width:1.5' }));
+    }
+  } else {
+    const gb = sv('g');
+    for (const b of bars) {
+      const cx = X(b.x), c = b.c > b.o ? 'up' : b.c < b.o ? 'dn' : 'flat';
+      gb.append(sv('line', { x1: cx, x2: cx, y1: Y(b.h), y2: Y(b.l), class: 'wick ' + c }));
+      const top = Y(Math.max(b.o, b.c)), bot = Y(Math.min(b.o, b.c));
+      gb.append(sv('rect', { x: cx - bw / 2, y: top, width: bw, height: Math.max(1.2, bot - top), class: 'body ' + c }));
+    }
+    svg.append(gb);
+  }
+  for (const L of spec.lines || []) {
+    if (L.pts.length < 2) continue;
+    const d = L.pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join('');
+    svg.append(sv('path', { d, class: 'ln', 'stroke-dasharray': L.dash || null, style: 'stroke:' + L.color + ';stroke-width:' + (L.w || 1.5) }));
+  }
+  for (const m of spec.markers || []) {
+    const x = X(m.x), y = Y(m.y), s = 6;
+    let sh;
+    if (m.shape === 'tu') sh = sv('path', { d: `M${x},${y - s - 1}L${x - s},${y + s - 2}L${x + s},${y + s - 2}Z`, style: 'fill:var(--accent)' });
+    else if (m.shape === 'td') sh = sv('path', { d: `M${x},${y + s + 1}L${x - s},${y - s + 2}L${x + s},${y - s + 2}Z`, style: 'fill:var(--accent)' });
+    else if (m.shape === 'dm') sh = sv('path', { d: `M${x},${y - s}L${x + s},${y}L${x},${y + s}L${x - s},${y}Z`, style: 'fill:var(--ink2)' });
+    else sh = sv('path', { d: `M${x - 5},${y - 5}L${x + 5},${y + 5}M${x + 5},${y - 5}L${x - 5},${y + 5}`, style: 'stroke:var(--warn-text);stroke-width:2.4;fill:none', 'stroke-linecap': 'round' });
+    sh.classList.add('mk'); sh.append(sv('title', null, m.title || ''));
+    svg.append(sh);
+  }
+  if (spec.vol) {
+    const vy0 = M.t + ph + gap, vmax = Math.max(...spec.vol.bars.map(b => b.v || 0), 1);
+    const vspan = spec.vol.bars.length ? (spec.vol.bars[0].w / (x1 - x0)) * pw : pw, vbw = Math.max(2, Math.min(24, vspan * 0.6));
+    for (const b of spec.vol.bars) {
+      const h = (b.v || 0) / vmax * (volH - 4);
+      svg.append(sv('rect', { x: X(b.x) - vbw / 2, y: vy0 + volH - h, width: vbw, height: Math.max(1, h), class: 'volbar ' + (b.cls || '') }));
+    }
+    svg.append(sv('text', { x: M.l + 2, y: vy0 + 10, class: 'reflab' }, spec.vol.label || ''));
+    svg.append(sv('text', { x: W - M.r + 6, y: vy0 + 10, class: 'reflab' }, fmt(vmax)));
+  }
+  // 十字線
+  const cross = sv('g', { style: 'display:none', 'pointer-events': 'none' });
+  const vl = sv('line', { y1: M.t, y2: M.t + ph, class: 'cv' }), hl = sv('line', { x1: M.l, x2: W - M.r, class: 'ch' });
+  const prect = sv('rect', { x: W - M.r + 1, width: M.r - 3, height: 17, rx: 3, class: 'plab' }), ptxt = sv('text', { x: W - M.r + 5, class: 'plabt' });
+  cross.append(vl, hl, prect, ptxt); 
+  const overlay = sv('rect', { x: M.l, y: M.t, width: pw, height: ph + gap + volH, fill: 'transparent', style: 'cursor:crosshair;touch-action:pan-y' });
+  svg.append(overlay, cross);
+  host.append(svg);
+  let cur = -1;
+  const show = i => {
+    if (i < 0 || i >= bars.length) return hide();
+    cur = i; const b = bars[i], cx = X(b.x), v = spec.kind === 'line' ? b.c : b.c;
+    vl.setAttribute('x1', cx); vl.setAttribute('x2', cx);
+    const py = Y(v); hl.setAttribute('y1', py); hl.setAttribute('y2', py);
+    prect.setAttribute('y', py - 8.5); ptxt.setAttribute('y', py + 4); ptxt.textContent = (spec.yFmt || fmt)(v);
+    cross.style.display = ''; cb && cb.hover && cb.hover(b, i);
+  };
+  const hide = () => { cur = -1; cross.style.display = 'none'; cb && cb.hover && cb.hover(null, -1); };
+  const near = e => {
+    const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) * (W / r.width);
+    let bi = -1, bd = Infinity;
+    bars.forEach((b, i) => { const d = Math.abs(X(b.x) - px); if (d < bd) { bd = d; bi = i; } });
+    return bi;
+  };
+  overlay.addEventListener('pointermove', e => show(near(e)));
+  overlay.addEventListener('pointerdown', e => show(near(e)));
+  overlay.addEventListener('pointerleave', hide);
+  host.tabIndex = 0;
+  host.onkeydown = e => {
+    if (e.key === 'ArrowLeft') { show(Math.max(0, (cur < 0 ? bars.length : cur) - 1)); e.preventDefault(); }
+    else if (e.key === 'ArrowRight') { show(Math.min(bars.length - 1, (cur < 0 ? bars.length - 2 : cur) + 1)); e.preventDefault(); }
+    else if (e.key === 'Escape') hide();
+  };
+  host.onblur = hide;
+  return { show, hide, X, Y };
+}
+function mountChart(host, getSpec, cb) {
+  let ctl = null;
+  const render = () => { ctl = drawChart(host, getSpec(), cb); return ctl; };
+  let lastW = 0;
+  const ro = new ResizeObserver(() => { const w = host.clientWidth; if (w && Math.abs(w - lastW) > 2) { lastW = w; render(); } });
+  ro.observe(host);
+  render();
+  return { redraw: render, get ctl() { return ctl; }, stop: () => ro.disconnect() };
+}
+
+/* ───────── 頁面：台海期權 ───────── */
+const PROD = {
+  TXF: { name: '台指期', mult: 200, note: '大台，每點 200 元' },
+  MXF: { name: '小台', mult: 50, note: '小型台指，每點 50 元' },
+  TMF: { name: '微台', mult: 10, note: '微型台指，每點 10 元' },
+  TWII: { name: '加權指數', mult: null, note: '現貨指數' },
+};
+const MK = { 進場: ['in', '進場'], 加碼: ['add', '加碼'], 出場: ['out', '出場'], 停損: ['stop', '停損'], 盤面: ['mkt', '盤面'], 補錄: ['mkt', '補錄'] };
+function aggregate(bars, start, tf, bridge) {
+  const m = new Map();
+  for (const b of bars) {
+    const k = Math.max(0, Math.floor((b[0] - start) / tf));
+    let a = m.get(k);
+    if (!a) m.set(k, a = { k, t0: start + k * tf, o: b[1], h: b[2], l: b[3], c: b[4] });
+    else { a.h = Math.max(a.h, b[2]); a.l = Math.min(a.l, b[3]); a.c = b[4]; }
+  }
+  const arr = [...m.values()].sort((a, b) => a.k - b.k);
+  if (bridge) for (let i = 1; i < arr.length; i++) { const p = arr[i - 1].c; arr[i].o = p; arr[i].h = Math.max(arr[i].h, p); arr[i].l = Math.min(arr[i].l, p); }
+  return arr;
+}
+function markerShape(e) {
+  if (e.k === '停損') return 'x';
+  if (e.k === '出場') return 'dm';
+  return e.dr === 'S' ? 'td' : 'tu';
+}
+
+async function pageFutures(root) {
+  const [fut, ledger, taiex] = await Promise.all([load('futures'), load('ledger'), load('taiex')]);
+  const dayRecs = fut.filter(r => r.s === 'day'), nightRecs = fut.filter(r => r.s === 'night');
+  const dates = dayRecs.map(r => r.d).sort().reverse();
+  const S = Object.assign({ prod: 'TXF', date: dates[0], sess: 'day', tf: 5, type: 'candle' }, store.get('fut', {}));
+  if (!PROD[S.prod]) S.prod = 'TXF';
+  if (![1, 5, 15, 30, 60, 'D'].includes(S.tf)) S.tf = 5;
+  if (!dates.includes(S.date)) S.date = dates[0];
+  const tx = taiex.filter(r => { const w = new Date(r.d + 'T12:00:00').getDay(); return w !== 0 && w !== 6; });
+  const recOf = (d, s) => fut.find(r => r.d === d && r.s === s);
+
+  const head = el('div', { class: 'card' });
+  const ctrl = el('div', { class: 'row sp' });
+  const ctrl2 = el('div', { class: 'row' });
+  const ctrl3 = el('div', { class: 'row' });
+  const readout = el('div', { class: 'readout', 'aria-live': 'off' });
+  const chartHost = el('div', { class: 'chartbox', 'aria-label': '走勢圖，可用左右鍵逐根查看' });
+  const legend = el('div', { class: 'legend' });
+  const tilesCard = el('div', { class: 'card' });
+  const evCard = el('div', { class: 'card' });
+  const ledCard = el('div', { class: 'card' });
+  const noteBox = el('div', { class: 'note' });
+  const tableToggle = el('button', { class: 'btn', type: 'button', 'aria-pressed': 'false' }, '表格檢視');
+  const tableBox = el('div', { class: 'scroll', hidden: true });
+
+  const segProd = seg(Object.entries(PROD).map(([v, p]) => ({ v, t: p.name })), S.prod, v => { S.prod = v; update(); }, '商品');
+  const txDates = tx.map(r => r.d).slice().reverse();
+  const datesFor = () => S.prod === 'TWII' ? txDates : dates;
+  const dateSel = select([], S.date, v => { S.date = v; if (S.sess === 'night' && !recOf(v, 'night')) S.sess = 'day'; update(); }, '日期');
+  const prevBtn = el('button', { class: 'btn', type: 'button', 'aria-label': '前一個交易日', onclick: () => stepDate(1) }, '‹');
+  const nextBtn = el('button', { class: 'btn', type: 'button', 'aria-label': '後一個交易日', onclick: () => stepDate(-1) }, '›');
+  const latestBtn = el('button', { class: 'btn', type: 'button', onclick: () => { S.date = datesFor()[0]; update(); } }, '最新');
+  const segSess = seg([{ v: 'day', t: '日盤' }, { v: 'night', t: '夜盤' }], S.sess, v => { S.sess = v; update(); }, '盤別');
+  const segTf = seg([{ v: 1, t: '1分' }, { v: 5, t: '5分' }, { v: 15, t: '15分' }, { v: 30, t: '30分' }, { v: 60, t: '60分' }, { v: 'D', t: '日K' }], S.tf, v => { S.tf = v; update(); }, '週期');
+  const segType = seg([{ v: 'candle', t: 'K棒' }, { v: 'line', t: '折線' }], S.type, v => { S.type = v; update(); }, '圖型');
+  function stepDate(delta) {
+    const list = datesFor(), i = list.indexOf(S.date), j = i + delta;
+    if (j >= 0 && j < list.length) { S.date = list[j]; if (S.sess === 'night' && !recOf(S.date, 'night')) S.sess = 'day'; update(); }
+  }
+  ctrl.append(segProd, el('div', { class: 'row' }, prevBtn, dateSel, nextBtn, latestBtn));
+  ctrl3.append(segTf);
+  ctrl2.append(segSess, segType, tableToggle);
+
+  /* 圖表 */
+  let curSpec = null, curRows = [];
+  const hoverCb = { hover: (b, i) => setReadout(b) };
+  const chart = mountChart(chartHost, () => curSpec || { domain: [0, 1], bars: [] }, hoverCb);
+
+  function futSpec() {
+    const rec = recOf(S.date, S.sess);
+    if (!rec) return null;
+    if (S.tf === 'D') {
+      const bars = dayRecs.map((r, i) => ({ x: i, w: 1, o: r.o, h: r.h, l: r.l, c: r.c, d: r.d, pc: r.pc }));
+      const idx = bars.findIndex(b => b.d === S.date), every = Math.ceil(bars.length / 8);
+      return { kind: S.type === 'line' ? 'line' : 'candle', domain: [-0.5, bars.length - 0.5], bars, label: '近月期貨日K',
+        ticks: bars.filter((_, i) => i % every === 0).map(b => ({ x: b.x, label: md(b.d) })), refs: [],
+        band: idx >= 0 ? { x0: idx - 0.5, x1: idx + 0.5 } : null, mode: 'D' };
+    }
+    const [s0, s1] = S.sess === 'day' ? [525, 825] : [900, 1740], tf = S.tf;
+    const bars = aggregate(rec.bars, s0, tf, rec.src === 'mkt').map(a => ({ x: a.t0 + tf / 2, w: tf, t0: a.t0, t1: a.t0 + tf, o: a.o, h: a.h, l: a.l, c: a.c }));
+    const step = tf <= 15 ? 30 : 60, ticks = [];
+    for (let m = Math.ceil(s0 / step) * step; m <= s1; m += step) ticks.push({ x: m, label: hhmm(m) });
+    const refs = [];
+    if (rec.pc) refs.push({ y: rec.pc, label: `前收 ${fmt(rec.pc)}`, dash: true });
+    const markers = (rec.ev || []).filter(e => e.p != null && e.m >= s0 && e.m <= s1 && e.k !== '盤面' && e.k !== '補錄')
+      .map(e => ({ x: e.m, y: e.p, shape: markerShape(e), title: `${hhmm(e.m)} ${e.k}${e.dr ? (e.dr === 'S' ? '（空）' : '（多）') : ''} ${fmt(e.p)}` }));
+    return { kind: S.type === 'line' ? 'line' : 'candle', domain: [s0, s1], bars, ticks, refs, markers, label: `${dlabel(S.date)}${S.sess === 'night' ? '夜盤' : '日盤'} ${tf} 分${S.type === 'line' ? '折線' : 'K棒'}`, mode: 'I', rec };
+  }
+  function taiexSpec() {
+    const bars = tx.map((r, i) => ({ x: i, w: 1, c: r.c, d: r.d, r }));
+    const mk = (key, label, color, dash, w) => ({ label, color, dash, w, pts: tx.map((r, i) => (r[key] != null ? { x: i, y: r[key] } : null)).filter(Boolean) });
+    const lines = [mk('ma20', '月線 20日', 'var(--axis)', '5 4'), mk('ma60', '季線 60日', 'var(--warn-text)', '5 4'), mk('ma240', '年線 240日', 'var(--ink2)', '2 3')];
+    const idx = tx.findIndex(r => r.d === S.date);
+    return { kind: 'line', domain: [-0.5, bars.length - 0.5], bars, lines, label: '加權指數日線（收盤）', color: 'var(--accent)',
+      ticks: bars.map(b => ({ x: b.x, label: md(b.d) })), refs: [], area: false,
+      band: idx >= 0 ? { x0: idx - 0.5, x1: idx + 0.5 } : null, mode: 'T',
+      vol: { label: '成交值（億）', bars: tx.map((r, i) => ({ x: i, w: 1, v: r.amt, cls: i > 0 && r.c < tx[i - 1].c ? 'dn' : 'up' })) } };
+  }
+  function setReadout(b) {
+    const sp = curSpec; if (!sp) return;
+    const items = [];
+    const kv = (k, v, c) => items.push(el('span', null, el('span', { class: 'k' }, k), el('b', { class: c || '' }, v)));
+    if (sp.mode === 'T') {
+      const r = (b || sp.bars[sp.bars.length - 1] || {}).r; if (!r) return;
+      const i = tx.indexOf(r), prev = i > 0 ? tx[i - 1] : null;
+      kv('日期', dlabel(r.d)); kv('收盤', fmt(r.c), prev ? dirc(r.c - prev.c) : '');
+      if (prev) kv('較前一筆', `${sfmt(r.c - prev.c)}（${sfmt((r.c / prev.c - 1) * 100, 2)}%）`, dirc(r.c - prev.c));
+      if (r.ma20) kv('月線', fmt(r.ma20)); if (r.ma60) kv('季線', fmt(r.ma60)); if (r.ma240) kv('年線', fmt(r.ma240));
+      if (r.amt) kv('成交值', fmt(r.amt) + ' 億');
+    } else {
+      const bar = b || sp.bars[sp.bars.length - 1]; if (!bar) return;
+      const rec = recOf(S.date, S.sess);
+      const pc = sp.mode === 'D' ? bar.pc : rec && rec.pc;
+      kv(sp.mode === 'D' ? '日期' : '時間', sp.mode === 'D' ? dlabel(bar.d) : `${hhmm(bar.t0)}–${hhmm(bar.t1)}`);
+      if (S.type === 'candle') { kv('開', fmt(bar.o)); kv('高', fmt(bar.h)); kv('低', fmt(bar.l)); }
+      kv('收', fmt(bar.c), pc ? dirc(bar.c - pc) : '');
+      if (pc) kv('較前收', `${sfmt(bar.c - pc)}（${sfmt((bar.c / pc - 1) * 100, 2)}%）`, dirc(bar.c - pc));
+      if (sp.mode === 'I') {
+        const evs = (rec.ev || []).filter(e => e.m >= bar.t0 && e.m < bar.t1 && e.k !== '盤面');
+        if (evs.length) kv('訊號', evs.map(e => `${e.k}${e.dr ? (e.dr === 'S' ? '空' : '多') : ''} ${fmt(e.p)}`).join('、'));
+      }
+    }
+    readout.replaceChildren(...items);
+  }
+  function buildTable(spec) {
+    if (!spec) { tableBox.replaceChildren(); return; }
+    if (spec.mode === 'T') {
+      tableBox.replaceChildren(table([{ h: '日期', v: r => dlabel(r.d) }, { h: '收盤', cls: 'num', v: r => fmt(r.c) }, { h: '月線', cls: 'num', v: r => fmt(r.ma20) }, { h: '季線', cls: 'num', v: r => fmt(r.ma60) },
+        { h: '年線', cls: 'num', v: r => fmt(r.ma240) }, { h: '成交值(億)', cls: 'num', v: r => fmt(r.amt) }], tx.slice().reverse()));
+      return;
+    }
+    const rows = spec.bars.slice().reverse();
+    tableBox.replaceChildren(table([{ h: spec.mode === 'D' ? '日期' : '時間', v: b => spec.mode === 'D' ? dlabel(b.d) : `${hhmm(b.t0)}–${hhmm(b.t1)}` }, { h: '開', cls: 'num', v: b => fmt(b.o) }, { h: '高', cls: 'num', v: b => fmt(b.h) },
+      { h: '低', cls: 'num', v: b => fmt(b.l) }, { h: '收', cls: 'num', v: b => fmt(b.c) }, { h: '漲跌', cls: 'num', v: b => (b.pc ? pctCell((b.c / b.pc - 1) * 100) : '—') }], rows.slice(0, 400)));
+  }
+  tableToggle.addEventListener('click', () => {
+    const on = tableBox.hidden; tableBox.hidden = !on; chartHost.hidden = on; legend.hidden = on;
+    tableToggle.setAttribute('aria-pressed', String(on)); tableToggle.textContent = on ? '回到圖表' : '表格檢視';
+    if (on) buildTable(curSpec); else chart.redraw();
+  });
+
+  function tiles() {
+    const k = el('div', { class: 'kpis' });
+    const kp = (l, v, s, c) => k.append(el('div', { class: 'kpi' }, el('div', { class: 'l' }, l), el('div', { class: 'v ' + (c || '') }, v), s ? el('div', { class: 's' }, s) : null));
+    const bigWrap = el('div', { class: 'bigprice' });
+    if (S.prod === 'TWII') {
+      const r = tx.find(x => x.d === S.date) || tx[tx.length - 1], i = tx.indexOf(r), prev = i > 0 ? tx[i - 1] : null;
+      bigWrap.append(el('span', { class: 'p ' + (prev ? dirc(r.c - prev.c) : '') }, fmt(r.c)), prev ? el('span', { class: 'c ' + dirc(r.c - prev.c) }, `${sfmt(r.c - prev.c)}（${sfmt((r.c / prev.c - 1) * 100, 2)}%）`) : null, chip(`${dlabel(r.d)} 收盤`, 'acc'));
+      kp('成交值', r.amt ? fmt(r.amt) + ' 億' : '—'); kp('上漲／下跌家數', r.up != null ? `${fmt(r.up)}／${fmt(r.down)}` : '—');
+      kp('漲停／跌停', r.lu != null ? `${r.lu}／${r.ld}` : '—'); kp('市場壓力', r.lvl || '—');
+      kp('月線', fmt(r.ma20), r.ma20 ? `收盤${r.c >= r.ma20 ? '高於' : '低於'}月線 ${fmt(Math.abs((r.c / r.ma20 - 1) * 100), 1)}%` : ''); kp('季線', fmt(r.ma60), r.ma60 ? `距季線 ${sfmt((r.ma60 / r.c - 1) * 100, 1)}%` : ''); kp('年線', fmt(r.ma240));
+      return el('div', null, bigWrap, el('div', { style: 'height:10px' }), k);
+    }
+    const rec = recOf(S.date, S.sess); if (!rec) return el('div', { class: 'empty' }, '這一場沒有報價資料');
+    const ch = rec.pc ? rec.c - rec.pc : null, mult = PROD[S.prod].mult, rng = rec.h - rec.l;
+    bigWrap.append(el('span', { class: 'p ' + dirc(ch) }, fmt(rec.c)), ch != null ? el('span', { class: 'c ' + dirc(ch) }, `${sfmt(ch)}（${sfmt((rec.c / rec.pc - 1) * 100, 2)}%）`) : null,
+      chip(`${dlabel(rec.d)}${rec.s === 'night' ? '夜盤' : '日盤'}${rec.src === 'tw20' ? ' · 期交所逐筆' : ' · 盤中輪詢'}`, 'acc'));
+    kp('開', fmt(rec.o)); kp('高', fmt(rec.h), rec.pc ? `較前收 ${sfmt(rec.h - rec.pc)}` : '', rec.pc ? dirc(rec.h - rec.pc) : ''); kp('低', fmt(rec.l), rec.pc ? `較前收 ${sfmt(rec.l - rec.pc)}` : '', rec.pc ? dirc(rec.l - rec.pc) : ''); kp('前收', fmt(rec.pc));
+    kp('振幅', `${fmt(rng)} 點`, rec.pc ? `${fmt(rng / rec.pc * 100, 2)}%` : '');
+    kp(`1 口日內高低差`, `NT$ ${fmt(rng * mult)}`, `${PROD[S.prod].note}`);
+    return el('div', null, bigWrap, el('div', { style: 'height:10px' }), k);
+  }
+  function eventsCard() {
+    const rec = recOf(S.date, S.sess), box = el('div');
+    box.append(el('h2', null, '微台計畫帳：當日訊號', el('small', null, '模擬、不下單；規則與門檻是暫定值')));
+    if (!rec || !rec.ev || !rec.ev.length) { box.append(el('div', { class: 'empty' }, S.prod === 'TWII' ? '加權指數沒有策略訊號' : '這一場沒有訊號紀錄')); return box; }
+    const sm = rec.sm;
+    if (sm) {
+      const dirTxt = sm.dir === 'long' ? '做多' : sm.dir === 'short' ? '做空' : '—';
+      box.append(el('div', { class: 'row', style: 'margin-bottom:8px' }, chip(`方向 ${dirTxt}`, 'acc'), chip(`進場 ${sm.entries ?? 0} 次、加碼 ${sm.adds ?? 0} 次`), sm.twd != null ? chip(`損益 ${sfmt(sm.twd)} 元（${sfmt(sm.pts)} 點）`, sm.twd > 0 ? 'up' : sm.twd < 0 ? 'dn' : '') : null, sm.qualified === false ? chip('盤面不合格', 'warn') : sm.qualified ? chip('盤面合格') : null));
+    }
+    box.append(table([{ h: '時間', v: e => hhmm(e.m), cls: 'code' }, { h: '類型', v: e => chip(e.k + (e.dr ? (e.dr === 'S' ? '・空' : '・多') : ''), e.k === '停損' ? 'warn' : e.k === '進場' || e.k === '加碼' ? 'acc' : '') },
+      { h: '價位', cls: 'num', v: e => fmt(e.p) }, { h: '累計口數', cls: 'num', v: e => e.lots ?? '—' }, { h: '說明', cls: 'wrap', v: e => e.x.replace(/^[^\w\u4e00-\u9fff]+/, '') }], rec.ev));
+    return box;
+  }
+  function ledgerCard() {
+    const box = el('div');
+    const rows = ledger.filter(r => r.twd != null);
+    const total = rows.reduce((a, r) => a + r.twd, 0), win = rows.filter(r => r.twd > 0).length, lose = rows.filter(r => r.twd < 0).length;
+    let peak = 0, mdd = 0, cum = 0; rows.forEach(r => { cum += r.twd; peak = Math.max(peak, cum); mdd = Math.min(mdd, cum - peak); });
+    box.append(el('h2', null, '微台計畫帳累計', el('small', null, '每口微台 10 元／點，已扣手續費與期交稅；規則中途改過，段落間不能直接比較')));
+    box.append(el('div', { class: 'kpis' },
+      el('div', { class: 'kpi' }, el('div', { class: 'l' }, '累計損益'), el('div', { class: 'v ' + dirc(total) }, `${sfmt(total)} 元`)),
+      el('div', { class: 'kpi' }, el('div', { class: 'l' }, '有結果的場次'), el('div', { class: 'v' }, `${rows.length} 場`), el('div', { class: 's' }, `賺 ${win}／賠 ${lose}`)),
+      el('div', { class: 'kpi' }, el('div', { class: 'l' }, '勝率'), el('div', { class: 'v' }, rows.length ? fmt(win / rows.length * 100, 0) + '%' : '—')),
+      el('div', { class: 'kpi' }, el('div', { class: 'l' }, '最大回落'), el('div', { class: 'v dn' }, `${sfmt(mdd)} 元`), el('div', { class: 's' }, '由累計曲線算出'))));
+    const host = el('div', { class: 'chartbox', style: 'margin-top:12px' }), ro = el('div', { class: 'readout' });
+    box.append(ro, host);
+    const bars = rows.map((r, i) => ({ x: i, w: 1, c: r.cum, o: r.cum, h: r.cum, l: r.cum, r }));
+    const every = Math.ceil(bars.length / 8);
+    const lastRow = rows[rows.length - 1];
+    const setRo = b => { const r = (b || bars[bars.length - 1] || {}).r; if (!r) return; ro.replaceChildren(el('span', null, el('span', { class: 'k' }, '場次'), el('b', null, `${dlabel(r.d)}${r.s === 'night' ? '夜盤' : '日盤'}`)), el('span', null, el('span', { class: 'k' }, '當場'), el('b', { class: dirc(r.twd) }, `${sfmt(r.twd)} 元`)), el('span', null, el('span', { class: 'k' }, '累計'), el('b', { class: dirc(r.cum) }, `${sfmt(r.cum)} 元`))); };
+    mountChart(host, () => ({ kind: 'line', domain: [-0.5, bars.length - 0.5], bars, height: 220, label: '計畫帳累計損益', refs: [{ y: 0, dash: true, label: '0' }],
+      ticks: bars.filter((_, i) => i % every === 0).map(b => ({ x: b.x, label: md(b.r.d) })), color: 'var(--accent)', area: false, yFmt: v => fmt(v) }), { hover: setRo });
+    setRo(null);
+    return box;
+  }
+
+  function update() {
+    store.set('fut', { prod: S.prod, tf: S.tf, type: S.type });
+    const list = datesFor();
+    if (!list.includes(S.date)) S.date = list[0];
+    if (dateSel.dataset.prod !== (S.prod === 'TWII' ? 'T' : 'F')) {
+      dateSel.dataset.prod = S.prod === 'TWII' ? 'T' : 'F';
+      dateSel.replaceChildren(...list.map(d => el('option', { value: d }, dlabel(d) + (S.prod !== 'TWII' && recOf(d, 'day').src === 'mkt' ? ' · 輪詢' : ''))));
+    }
+    segProd.set(S.prod); dateSel.value = S.date; segTf.set(S.tf); segType.set(S.type);
+    const isT = S.prod === 'TWII', hasNight = !!recOf(S.date, 'night');
+    segSess.set(S.sess, { night: !hasNight || isT, day: false });
+    segSess.hidden = isT; ctrl3.hidden = isT; segType.hidden = isT;
+    const i = list.indexOf(S.date); prevBtn.disabled = i >= list.length - 1; nextBtn.disabled = i <= 0; latestBtn.disabled = i === 0;
+    dateSel.hidden = false;
+    curSpec = isT ? taiexSpec() : futSpec();
+    legend.replaceChildren();
+    if (isT) legend.append(el('span', null, el('i', { style: 'border-color:var(--accent)' }), '收盤'), el('span', null, el('i', { style: 'border-color:var(--axis);border-top-style:dashed' }), '月線'), el('span', null, el('i', { style: 'border-color:var(--warn-text);border-top-style:dashed' }), '季線'), el('span', null, el('i', { style: 'border-color:var(--ink2);border-top-style:dotted' }), '年線'), el('span', null, el('em', { style: 'background:var(--up);opacity:.6' }), '成交值（紅＝收高、綠＝收低）'));
+    else if (S.type === 'candle') legend.append(el('span', null, el('em', { style: 'background:var(--up)' }), '上漲（收高於開）'), el('span', null, el('em', { style: 'background:var(--dn)' }), '下跌（收低於開）'),
+      S.tf === 'D' ? el('span', null, el('em', { style: 'background:var(--accent);opacity:.25' }), '選取的日期') : el('span', null, '▲▼ 進場／加碼　◆ 出場　✕ 停損'));
+    const ctl = chart.redraw();
+    setReadout(null);
+    if (!tableBox.hidden) buildTable(curSpec);
+    tilesCard.replaceChildren(tiles());
+    evCard.replaceChildren(eventsCard());
+    noteBox.replaceChildren();
+    if (isT) noteBox.append(el('b', null, '加權指數目前只有收盤價。'), '系統沒有存加權指數的盤中分時資料，也沒有開高低，所以這裡只能畫日線收盤與月、季、年線（盤後報告從 ' + md(tx[0].d) + ' 起才有這幾條線；當天的成交值與漲跌家數要等隔天才有）。要看盤中走勢與 K 棒，需要新增抓取，請告訴我。');
+    else noteBox.append(el('b', null, `${PROD[S.prod].name}與台指期、小台、微台共用同一條近月報價。`), '三種合約追蹤同一個指數，價格走勢相同，差別只在每點金額（200／50／10 元）；這版資料檔只存了一條，所以切換商品只會改變金額換算。',
+      recOf(S.date, S.sess) && recOf(S.date, S.sess).src === 'mkt' ? el('span', null, ' 這一天是盤中輪詢取樣（約每 20～60 秒到數分鐘一筆），K 棒比較稀疏；期交所逐筆檔 12/17 起還沒下載。') : el('span', null, ' 這一天是期交所逐筆成交（20 秒取樣）。'));
+  }
+  head.append(ctrl, el('div', { style: 'height:8px' }), ctrl3, el('div', { style: 'height:8px' }), ctrl2, readout, chartHost, tableBox, legend, noteBox);
+  root.replaceChildren(head, tilesCard, evCard, ledCard);
+  ledCard.append(ledgerCard());
+  update();
+}
+
+/* ───────── 頁面：進出場 ───────── */
+async function pageTrade(root) {
+  const t = await load('trade');
+  const real = t.real, paper = t.paper;
+  const closed = real.closed.slice().sort((a, b) => (b.exit_date || '').localeCompare(a.exit_date || ''));
+  const totalPnl = closed.reduce((a, r) => a + (r.pnl || 0), 0), win = closed.filter(r => r.pnl > 0).length, lose = closed.filter(r => r.pnl < 0).length;
+  const gain = real.equity - real.capital;
+  const kpi = (l, v, s, c) => el('div', { class: 'kpi' }, el('div', { class: 'l' }, l), el('div', { class: 'v ' + (c || '') }, v), s ? el('div', { class: 's' }, s) : null);
+  const acct = el('div', { class: 'card' }, el('h2', null, '帳戶概況', el('small', null, '實單帳與純模擬帳；只記帳、不下單')),
+    el('div', { class: 'kpis' },
+      kpi('實單帳權益', 'NT$ ' + fmt(real.equity), `本金 ${fmt(real.capital)}`),
+      kpi('實單帳累計', `${sfmt(gain)} 元`, `${sfmt(gain / real.capital * 100, 2)}%`, dirc(gain)),
+      kpi('實單帳持倉', `${real.positions.length} 檔`, real.positions.length ? '' : '目前空手'),
+      kpi('已平倉', `${closed.length} 筆`, `賺 ${win}／賠 ${lose}，合計 ${sfmt(totalPnl)} 元`),
+      kpi('模擬帳權益', 'NT$ ' + fmt(paper.equity), `本金 ${fmt(paper.capital)}，${paper.start ? md(paper.start) + ' 起算' : ''}`),
+      kpi('模擬帳持倉', `${(paper.positions || []).length} 檔`, paper.regime ? `盤勢判定：${paper.regime}` : '')));
+  const posCard = el('div', { class: 'card' }, el('h2', null, '目前持倉'));
+  if (real.positions.length) posCard.append(table([{ h: '代號', v: r => r.code, cls: 'code' }, { h: '名稱', v: r => r.name }, { h: '期貨', v: r => r.contract }, { h: '口數', cls: 'num', v: r => r.qty }, { h: '進場價', cls: 'num', v: r => fmt(r.entry, 1) }, { h: '停損', cls: 'num', v: r => fmt(r.stop, 1) }, { h: '進場日', v: r => md(r.entry_date) }], real.positions));
+  else posCard.append(el('div', { class: 'empty' }, '實單帳與模擬帳目前都沒有持倉。'));
+  const closedCard = el('div', { class: 'card' }, el('h2', null, '已平倉明細', el('small', null, '個股期貨；損益為每口乘數換算後的元')));
+  closedCard.append(table([{ h: '出場日', v: r => md(r.exit_date), cls: 'code' }, { h: '代號', v: r => r.code, cls: 'code' }, { h: '名稱', v: r => r.name }, { h: '期貨代碼', v: r => r.contract }, { h: '口數', cls: 'num', v: r => r.qty0 },
+    { h: '進場價', cls: 'num', v: r => fmt(r.entry, 1) }, { h: '出場價', cls: 'num', v: r => fmt(r.exit, 1) }, { h: '天數', cls: 'num', v: r => r.days }, { h: '損益（元）', cls: 'num', v: r => el('span', { class: dirc(r.pnl) }, sfmt(r.pnl)) }], closed));
+  const rv = Object.entries(t.review).sort((a, b) => a[0].localeCompare(b[0]));
+  const flat = rv.length > 1 && rv.every(([, v]) => v.total === rv[0][1].total);
+  const revCard = el('div', { class: 'card' }, el('h2', null, '每日權益紀錄', el('small', null, `近 ${rv.length} 個交易日`)),
+    flat ? el('p', { class: 'hint', style: 'margin:0 0 8px' }, `權益都是 ${fmt(rv[0][1].total)}：這段期間沒有持倉，所以沒有變動。`) : null,
+    table([{ h: '日期', v: ([d]) => dlabel(d) }, { h: '權益', cls: 'num', v: ([, v]) => fmt(v.equity) }, { h: '浮動損益', cls: 'num', v: ([, v]) => sfmt(v.floating) }, { h: '合計', cls: 'num', v: ([, v]) => fmt(v.total) }], rv.slice().reverse()));
+  // 研究→進出場卡片
+  const days = [...new Set(t.cards.map(c => c.d))].sort().reverse();
+  const cardsCard = el('div', { class: 'card' });
+  const listBox = el('div');
+  let curDay = days[0] || '';
+  const daySel = select([{ v: '', t: '全部（近 30 天）' }, ...days.map(d => ({ v: d, t: `${dlabel(d)} · ${t.cards.filter(c => c.d === d).length} 張` }))], curDay, v => { curDay = v; renderCards(); }, '日期');
+  daySel.value = curDay;
+  function renderCards() {
+    const rows = t.cards.filter(c => !curDay || c.d === curDay);
+    listBox.replaceChildren(table([{ h: '日期', v: c => dlabel(c.d), cls: 'code' }, { h: '時段', v: c => chip(c.slot, c.slot === '盤中' ? 'acc' : '') }, { h: '題材（研究交付給進出場的卡片）', v: c => c.t, cls: 'wrap' }], rows.slice(0, 300)),
+      rows.length > 300 ? el('p', { class: 'hint' }, `只顯示前 300 張，共 ${rows.length} 張；請用上方日期篩選。`) : null);
+  }
+  cardsCard.append(el('h2', null, '研究交給進出場的卡片', el('small', null, '研究組每篇研究推給進出場機器人的紀錄（舊規則：含所有有個股期貨的標的；改成只送受惠股要等你說「合併」）')), el('div', { class: 'row', style: 'margin-bottom:8px' }, daySel, chip(`近 30 天共 ${t.cards.length} 張`)), listBox);
+  renderCards();
+  root.replaceChildren(acct, posCard, closedCard, revCard, cardsCard);
+}
+
+/* ───────── 頁面：新聞組 ───────── */
+async function pageNews(root) {
+  const news = await load('news');
+  const days = [...new Set(news.map(n => n.d))].sort().reverse();
+  const S = Object.assign({ day: days[0], kind: 'all', q: '', sort: 'score' }, store.get('news', {}));
+  if (S.day !== '' && !days.includes(S.day)) S.day = days[0];
+  const card = el('div', { class: 'card' });
+  const list = el('ul', { class: 'list' });
+  const count = el('span', { class: 'muted' });
+  const daySel = select([{ v: '', t: '全部（近 30 天）' }, ...days.map(d => ({ v: d, t: `${dlabel(d)} · ${news.filter(n => n.d === d).length} 則` }))], S.day, v => { S.day = v; render(); }, '日期');
+  const kindSeg = seg([{ v: 'all', t: '全部' }, { v: 'hot', t: '漲價信' }, { v: 'pos', t: '利多' }, { v: 'neg', t: '利空' }], S.kind, v => { S.kind = v; render(); }, '類型');
+  const sortSeg = seg([{ v: 'score', t: '分數' }, { v: 'time', t: '時間' }], S.sort, v => { S.sort = v; render(); }, '排序');
+  const q = el('input', { class: 'inp', type: 'search', placeholder: '搜尋標題或代號', 'aria-label': '搜尋', value: S.q, oninput: () => { S.q = q.value.trim(); render(); } });
+  function render() {
+    store.set('news', { kind: S.kind, sort: S.sort });
+    daySel.value = S.day; kindSeg.set(S.kind); sortSeg.set(S.sort);
+    let rows = news.filter(n => (!S.day || n.d === S.day) && (S.kind === 'all' || (S.kind === 'hot' && n.hot) || (S.kind === 'pos' && n.sc > 0) || (S.kind === 'neg' && n.sc < 0)) &&
+      (!S.q || n.t.includes(S.q) || (n.codes || '').includes(S.q) || (n.sig || '').includes(S.q)));
+    rows = rows.slice().sort((a, b) => S.sort === 'time' ? (b.at || '').localeCompare(a.at || '') || b.d.localeCompare(a.d) : b.d.localeCompare(a.d) || (b.sc || 0) - (a.sc || 0));
+    count.textContent = `${rows.length} 則`;
+    const shown = rows.slice(0, 150);
+    list.replaceChildren(...shown.map(n => {
+      const a = n.u && n.u.startsWith('https://') ? el('a', { class: 'link', href: n.u, target: '_blank', rel: 'noopener noreferrer' }, n.t) : el('span', { class: 'link' }, n.t);
+      const hh = (n.at || '').match(/T(\d\d:\d\d)/);
+      return el('li', null, el('div', { class: 'newsrow' }, el('div', { class: 'score ' + (n.sc > 0 ? 'up' : n.sc < 0 ? 'dn' : '') }, sfmt(n.sc)),
+        el('div', null, a, el('div', { class: 'meta' }, n.hot ? chip('漲價信', 'warn') : null, n.src ? el('span', null, n.src.replace(/^Google新聞\[.*\]$/, 'Google 新聞')) : null, el('span', null, dlabel(n.d) + (hh ? ' ' + hh[1] : '')),
+          n.codes ? el('span', null, '個股 ' + n.codes) : null), n.sig ? el('div', { class: 'meta' }, n.sig.split('、').map(s => chip(s))) : null)));
+    }), rows.length > 150 ? el('li', { class: 'muted' }, `只顯示前 150 則，共 ${rows.length} 則；請縮小日期或搜尋範圍。`) : null);
+    if (!rows.length) list.replaceChildren(el('li', { class: 'empty' }, '沒有符合的新聞'));
+  }
+  card.append(el('div', { class: 'row' }, daySel, kindSeg, sortSeg, q, count),
+    el('p', { class: 'hint' }, '分數為系統的新聞訊號評分：紅色（正）偏利多，綠色（負）偏利空（台股慣例）。資料來自盤後報告的「新聞與公告訊號」。'), list);
+  root.replaceChildren(card);
+  render();
+}
+
+/* ───────── 頁面：研究組 ───────── */
+async function pageResearch(root) {
+  const rs = await load('research');
+  const days = [...new Set(rs.map(r => r.d))].sort().reverse();
+  const S = Object.assign({ day: days[0], view: 'topic', st: 'all', kind: 'all', imp: 'all' }, store.get('res', {}));
+  if (!days.includes(S.day)) S.day = days[0];
+  const stTone = { 已證實: 'acc', 傳聞: 'warn', 混合: '' };
+  const impTone = { 受惠: 'up', 受傷: 'dn', 中性: '', 其他: '' };
+  const card = el('div', { class: 'card' });
+  const body = el('div');
+  const count = el('span', { class: 'muted' });
+  const daySel = select(days.map(d => ({ v: d, t: `${dlabel(d)} · ${rs.filter(r => r.d === d).length} 題` })), S.day, v => { S.day = v; render(); }, '日期');
+  const prev = el('button', { class: 'btn', type: 'button', 'aria-label': '前一天', onclick: () => step(1) }, '‹'), next = el('button', { class: 'btn', type: 'button', 'aria-label': '後一天', onclick: () => step(-1) }, '›');
+  const step = d => { const i = days.indexOf(S.day) + d; if (i >= 0 && i < days.length) { S.day = days[i]; render(); } };
+  const viewSeg = seg([{ v: 'topic', t: '依題材' }, { v: 'stock', t: '依標的' }, { v: 'top', t: '近 30 天熱度' }], S.view, v => { S.view = v; render(); }, '檢視');
+  const stSeg = select([{ v: 'all', t: '狀態：全部' }, { v: '已證實', t: '狀態：已證實' }, { v: '混合', t: '狀態：混合' }, { v: '傳聞', t: '狀態：傳聞' }], S.st, v => { S.st = v; render(); }, '狀態');
+  const kindSeg = select([{ v: 'all', t: '類型：全部' }, { v: '個股', t: '類型：個股' }, { v: '事件', t: '類型：事件' }, { v: '產業', t: '類型：產業' }], S.kind, v => { S.kind = v; render(); }, '類型');
+  const impSeg = select([{ v: 'all', t: '標籤：全部' }, { v: '受惠', t: '標籤：只看受惠' }], S.imp, v => { S.imp = v; render(); }, '標籤');
+  const stockCell = s => el('span', null, el('span', { class: 'code' }, s[0] + ' '), s[1]);
+  function filtered() {
+    return rs.filter(r => r.d === S.day && (S.st === 'all' || r.st === S.st) && (S.kind === 'all' || r.k === S.kind));
+  }
+  function renderTopics() {
+    const rows = filtered();
+    count.textContent = `${rows.length} 題、${new Set(rows.flatMap(r => r.stocks.filter(s => S.imp === 'all' || s[2] === '受惠').map(s => s[0]))).size} 檔標的`;
+    body.replaceChildren(...rows.map(r => {
+      const st = r.stocks.filter(s => S.imp === 'all' || s[2] === '受惠');
+      return el('details', { class: 'topic' }, el('summary', null, el('span', { class: 'car', 'aria-hidden': 'true' }, '▸'),
+        el('div', null, el('div', { class: 'ttl' }, r.t), el('div', { class: 'meta' }, chip(r.k), r.st ? chip(r.st, stTone[r.st]) : null, r.ev ? el('span', null, r.ev) : null, r.hz ? el('span', null, r.hz) : null,
+          el('span', null, r.stocks.length ? `${r.stocks.length} 檔標的（受惠 ${r.stocks.filter(s => s[2] === '受惠').length}）` : '沒有標的')), r.one ? el('div', { class: 'one' }, r.one) : null)),
+        el('div', { class: 'body' }, st.length ? table([{ h: '標的', v: stockCell }, { h: '標籤', v: s => chip(s[2] === '其他' && s[4] ? s[4] : s[2], impTone[s[2]]) }, { h: '角色與說明', cls: 'wrap', v: s => s[3] }], st) : el('p', { class: 'hint' }, '這一題沒有標示個股（事件類不標個股，或沒有直接證據）。')));
+    }));
+    if (!rows.length) body.replaceChildren(el('div', { class: 'empty' }, '這一天沒有符合的研究'));
+  }
+  function aggStocks(rows) {
+    const m = new Map();
+    for (const r of rows) for (const s of r.stocks) {
+      let a = m.get(s[0]); if (!a) m.set(s[0], a = { code: s[0], name: s[1], imp: { 受惠: 0, 中性: 0, 受傷: 0, 其他: 0 }, topics: [], days: new Set() });
+      a.imp[s[2]] = (a.imp[s[2]] || 0) + 1; a.topics.push(r); a.days.add(r.d);
+    }
+    return [...m.values()];
+  }
+  function renderStocks() {
+    const agg = aggStocks(filtered()).filter(a => S.imp === 'all' || a.imp['受惠'] > 0).sort((a, b) => b.imp['受惠'] - a.imp['受惠'] || b.topics.length - a.topics.length || a.code.localeCompare(b.code));
+    count.textContent = `${agg.length} 檔標的`;
+    body.replaceChildren(agg.length ? table([{ h: '標的', v: a => stockCell([a.code, a.name]), sticky: true }, { h: '受惠', cls: 'num', v: a => a.imp['受惠'] ? el('span', { class: 'up' }, a.imp['受惠']) : '' }, { h: '中性', cls: 'num', v: a => a.imp['中性'] || '' }, { h: '受傷', cls: 'num', v: a => a.imp['受傷'] ? el('span', { class: 'dn' }, a.imp['受傷']) : '' },
+      { h: '出現在哪些題材', cls: 'wrap', v: a => clampCell(a.topics.map(t => t.t).join('；')) }], agg) : el('div', { class: 'empty' }, '這一天沒有標的'));
+  }
+  function renderTop() {
+    const agg = aggStocks(rs.filter(r => (S.st === 'all' || r.st === S.st) && (S.kind === 'all' || r.k === S.kind))).filter(a => S.imp === 'all' || a.imp['受惠'] > 0)
+      .sort((a, b) => b.days.size - a.days.size || b.imp['受惠'] - a.imp['受惠'] || a.code.localeCompare(b.code)).slice(0, 60);
+    count.textContent = `前 ${agg.length} 檔`;
+    body.replaceChildren(table([{ h: '標的', v: a => stockCell([a.code, a.name]), sticky: true }, { h: '出現天數', cls: 'num', v: a => a.days.size }, { h: '題材數', cls: 'num', v: a => a.topics.length },
+      { h: '受惠', cls: 'num', v: a => a.imp['受惠'] ? el('span', { class: 'up' }, a.imp['受惠']) : '' }, { h: '中性', cls: 'num', v: a => a.imp['中性'] || '' }, { h: '受傷', cls: 'num', v: a => a.imp['受傷'] ? el('span', { class: 'dn' }, a.imp['受傷']) : '' },
+      { h: '最近一次', v: a => md([...a.days].sort().reverse()[0]), cls: 'code' }], agg));
+  }
+  function render() {
+    store.set('res', { view: S.view, st: S.st, kind: S.kind, imp: S.imp });
+    daySel.value = S.day; viewSeg.set(S.view); stSeg.value = S.st; kindSeg.value = S.kind; impSeg.value = S.imp;
+    const i = days.indexOf(S.day); prev.disabled = i >= days.length - 1; next.disabled = i <= 0;
+    daySel.hidden = prev.hidden = next.hidden = S.view === 'top';
+    if (S.view === 'topic') renderTopics(); else if (S.view === 'stock') renderStocks(); else renderTop();
+  }
+  card.append(el('div', { class: 'row' }, viewSeg, prev, daySel, next, count), el('div', { class: 'row', style: 'margin-top:8px' }, stSeg, kindSeg, impSeg),
+    el('p', { class: 'hint' }, '標籤：受惠＝紅、受傷＝綠（台股慣例，不是好壞）；事件類研究多半不標個股。研究庫保留近 30 天，每天跑研究輪次後更新。'), body);
+  root.replaceChildren(card);
+  render();
+}
+
+/* ───────── 頁面：選股組 ───────── */
+async function pagePicks(root) {
+  const pk = await load('picks');
+  const days = pk.map(p => p.d).sort().reverse();
+  const S = Object.assign({ day: days[0], view: 'picks', sort: 'sc', desc: true }, store.get('pk', {}));
+  if (!days.includes(S.day)) S.day = days[0];
+  const card = el('div', { class: 'card' }), body = el('div'), count = el('span', { class: 'muted' });
+  const daySel = select(days.map(d => ({ v: d, t: `${dlabel(d)} · ${pk.find(p => p.d === d).picks.length} 檔` })), S.day, v => { S.day = v; render(); }, '日期');
+  const prev = el('button', { class: 'btn', type: 'button', 'aria-label': '前一天', onclick: () => step(1) }, '‹'), next = el('button', { class: 'btn', type: 'button', 'aria-label': '後一天', onclick: () => step(-1) }, '›');
+  const step = d => { const i = days.indexOf(S.day) + d; if (i >= 0 && i < days.length) { S.day = days[i]; render(); } };
+  const viewSeg = seg([{ v: 'picks', t: '今日強勢標的' }, { v: 'contra', t: '逆勢榜' }, { v: 'multi', t: '近 30 天重複出現' }], S.view, v => { S.view = v; render(); }, '檢視');
+  const sorter = k => { if (S.sort === k) S.desc = !S.desc; else { S.sort = k; S.desc = true; } render(); };
+  const nm = r => el('span', null, el('span', { class: 'code' }, r.c + ' '), r.n);
+  const sortRows = (rows) => rows.slice().sort((a, b) => { const x = a[S.sort], y = b[S.sort]; const d = (typeof x === 'string' || typeof y === 'string') ? String(x || '').localeCompare(String(y || '')) : ((x ?? -1e9) - (y ?? -1e9)); return S.desc ? -d : d; });
+  function renderPicks(rec) {
+    const rows = sortRows(rec.picks);
+    count.textContent = `${rows.length} 檔，報告 ${rec.gen || ''} 產生`;
+    body.replaceChildren(rows.length ? table([
+      { h: '標的', v: nm, sticky: true, sortBy: 'c' }, { h: '漲跌%', cls: 'num', v: r => pctCell(r.chg), sortBy: 'chg' }, { h: '量比', cls: 'num', v: r => fmt(r.vr, 1), sortBy: 'vr' }, { h: '法人(億)', cls: 'num', v: r => r.inst == null ? '' : el('span', { class: dirc(r.inst) }, sfmt(r.inst, 1)), sortBy: 'inst' },
+      { h: '分數', cls: 'num', v: r => el('span', null, el('span', { class: 'bar', style: `width:${Math.min(60, (r.sc || 0) * 2.4)}px` }), fmt(r.sc, 1)), sortBy: 'sc' }, { h: '近5日%', cls: 'num', v: r => pctCell(r.r5, 1), sortBy: 'r5' },
+      { h: '股票期貨', v: r => r.fut && r.fut !== '無' ? chip(r.fut, 'acc') : el('span', { class: 'muted' }, '無') }, { h: '理由', cls: 'wrap', v: r => clampCell(r.why) }, { h: '族群／題材', cls: 'wrap', v: r => clampCell((r.grp || '').replace(/研究:/g, '')) },
+      { h: '新聞', cls: 'wrap', v: r => clampCell(r.news) }, { h: '警示', v: r => r.warn ? chip(r.warn, 'warn') : '' }], rows, { sort: S.sort, desc: S.desc, onSort: sorter }) : el('div', { class: 'empty' }, '這一天沒有強勢標的'));
+  }
+  function renderContra(rec) {
+    const rows = sortRows(rec.contra);
+    count.textContent = `${rows.length} 檔`;
+    if (!rows.length) { body.replaceChildren(el('div', { class: 'empty' }, '逆勢榜只在加權指數跌幅 ≥ 2% 的日子出現；這一天沒有。')); return; }
+    body.replaceChildren(table([
+      { h: '標的', v: nm, sticky: true, sortBy: 'c' }, { h: '漲跌%', cls: 'num', v: r => pctCell(r.chg), sortBy: 'chg' }, { h: '相對大盤(pp)', cls: 'num', v: r => r.rel == null ? '' : el('span', { class: dirc(r.rel) }, sfmt(r.rel, 2)), sortBy: 'rel' },
+      { h: '成交(億)', cls: 'num', v: r => fmt(r.amt, 1), sortBy: 'amt' }, { h: '法人(億)', cls: 'num', v: r => r.inst == null ? '' : el('span', { class: dirc(r.inst) }, sfmt(r.inst, 1)), sortBy: 'inst' }, { h: '月營收年增%', cls: 'num', v: r => pctCell(r.yoy, 1), sortBy: 'yoy' },
+      { h: '類型', v: r => r.typ ? chip(r.typ) : '' }, { h: '原因', cls: 'wrap', v: r => r.why ? clampCell((r.why.t ? r.why.t + '：' : '') + (r.why.x || '')) : '' }, { h: '備註', cls: 'wrap', v: r => clampCell(r.note) }], rows, { sort: S.sort, desc: S.desc, onSort: sorter }));
+  }
+  function renderMulti() {
+    const m = new Map();
+    for (const p of pk) for (const r of p.picks) { let a = m.get(r.c); if (!a) m.set(r.c, a = { c: r.c, n: r.n, days: [], sc: 0, chg: -1e9 }); a.days.push(p.d); a.sc += r.sc || 0; a.chg = Math.max(a.chg, r.chg ?? -1e9); }
+    const rows = [...m.values()].filter(a => a.days.length >= 2).map(a => ({ ...a, cnt: a.days.length, avg: a.sc / a.days.length, last: a.days.slice().sort().reverse()[0] })).sort((a, b) => b.cnt - a.cnt || b.avg - a.avg).slice(0, 80);
+    count.textContent = `${rows.length} 檔（出現 ≥ 2 天）`;
+    body.replaceChildren(table([{ h: '標的', v: nm, sticky: true }, { h: '出現天數', cls: 'num', v: r => r.cnt }, { h: '平均分數', cls: 'num', v: r => fmt(r.avg, 1) }, { h: '最大單日漲幅', cls: 'num', v: r => pctCell(r.chg, 2) }, { h: '最近一次', v: r => md(r.last), cls: 'code' },
+      { h: '出現日期', cls: 'wrap', v: r => r.days.slice().sort().map(md).join('、') }], rows));
+  }
+  function render() {
+    store.set('pk', { view: S.view });
+    daySel.value = S.day; viewSeg.set(S.view);
+    const i = days.indexOf(S.day); prev.disabled = i >= days.length - 1; next.disabled = i <= 0;
+    daySel.hidden = prev.hidden = next.hidden = S.view === 'multi';
+    const rec = pk.find(p => p.d === S.day);
+    if (S.view === 'picks') renderPicks(rec); else if (S.view === 'contra') renderContra(rec); else renderMulti();
+  }
+  card.append(el('div', { class: 'row' }, viewSeg, prev, daySel, next, count),
+    el('p', { class: 'hint' }, '分數＝量比、法人買超、新聞題材、漲價、族群資金流入加總（當天下跌打五折）。點欄位名稱可排序。資料來自每日盤後報告，保留近 30 天。'), body);
+  root.replaceChildren(card);
+  render();
+}
+
+/* ───────── 外殼與路由 ───────── */
+const PAGES = [
+  { id: 'futures', label: '台海期權', title: '台海期權', sub: '台指期、小台、微台與加權指數的走勢、K 棒與策略訊號', fn: pageFutures },
+  { id: 'trade', label: '進出場', title: '進出場', sub: '個股期貨的實單帳與模擬帳，以及研究交付的卡片', fn: pageTrade },
+  { id: 'news', label: '新聞組', title: '新聞組', sub: '系統抓到並評分的新聞與公告訊號', fn: pageNews },
+  { id: 'research', label: '研究組', title: '研究組', sub: '每日研究題材與受惠標的，可選日期、保留近 30 天', fn: pageResearch },
+  { id: 'picks', label: '選股組', title: '選股組', sub: '每日強勢標的與逆勢榜，可選日期、保留近 30 天', fn: pagePicks },
+];
+const main = document.getElementById('main'), nav = document.getElementById('nav'), tabbar = document.getElementById('tabbar');
+let meta = null, token = 0;
+function stampTitle() {
+  if (!meta) return '資料檔還沒載入';
+  const bits = ['資料每天晚上自動更新一次（台北時間）；只含系統已存檔的資料，盤中不會即時跳動'];
+  if (meta.src) bits.push('來源：' + Object.entries(meta.src).map(([k, v]) => `${k} ${v}`).join('；'));
+  if (meta.failed && meta.failed.length) bits.push('這次沒更新到（沿用上次的）：' + meta.failed.join('、'));
+  return bits.join('\n');
+}
+const mkNav =(host, withIcon) => PAGES.map(p => { const b = el('button', { type: 'button', onclick: () => { location.hash = p.id; } }, icon(p.id), withIcon ? p.label : el('span', null, p.label)); b.dataset.id = p.id; host.append(b); return b; });
+const navBtns = mkNav(nav, false).concat(mkNav(tabbar, true));
+async function route() {
+  const id = (PAGES.find(p => p.id === location.hash.slice(1)) || PAGES[0]).id;
+  const page = PAGES.find(p => p.id === id), my = ++token;
+  navBtns.forEach(b => { if (b.dataset.id === id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  document.title = `${page.title}｜台股情報中心`;
+  const head = el('div', { class: 'page-head' }, el('div', null, el('h1', null, page.title), el('p', null, page.sub)), el('span', { class: 'stamp', title: stampTitle() }, meta ? `更新：${meta.built}${meta.failed && meta.failed.length ? ' ⚠' : ''}` : '更新時間不明'));
+  const body = el('div', { class: 'stack' }, el('div', { class: 'skel' }, '載入中…'));
+  main.replaceChildren(head, body);
+  try {
+    await page.fn(body);
+  } catch (e) {
+    if (my !== token) return;
+    body.replaceChildren(el('div', { class: 'card' }, el('div', { class: 'empty' }, '資料載入失敗：' + (e && e.message || e)), el('div', { class: 'row', style: 'justify-content:center' }, el('button', { class: 'btn', type: 'button', onclick: route }, '重新載入'))));
+  }
+}
+(async () => {
+  try { meta = await load('meta'); } catch (e) { meta = null; }
+  const foot = document.getElementById('railfoot');
+  foot.textContent = meta ? `資料更新 ${meta.built}（台北時間，每天自動更新）。紅＝漲／利多，綠＝跌／利空。非投資建議。` : '紅＝漲／利多，綠＝跌／利空。非投資建議。';
+  window.addEventListener('hashchange', route);
+  route();
+})();
+})();
+</script>

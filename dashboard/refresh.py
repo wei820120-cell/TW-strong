@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""台股情報中心：每日更新用（唯讀）。
+
+做的事：
+  1. 抓最新資料：git fetch Market- main 與 TW-strong 台海期權資料分支（只 fetch；不推任何東西、不連別的網站）
+  2. 用 git archive 把需要的檔案攤成快照（dashboard/_snap/）
+  3. 呼叫 build_data.py 整理成 dashboard/data/*.json
+  4. 自我檢查（每組資料的筆數、最新日期）；通過的檔案列在最後的 PUBLISH 區塊
+發布（Artifact）要由 Claude 做；這支腳本不發布，也不動任何 repo 的分支。
+
+結束碼：0＝有檔案可以發布（OK 或 PARTIAL）；2＝抓不到資料（Market- fetch 失敗或複本不存在）；3＝整理後沒有一份可用的檔案。
+用法：python3 dashboard/refresh.py [--mkt-repo /home/user/-] [--tw-repo REPO] [--no-fetch] [--anchor YYYY-MM-DD] [--now 'YYYY-MM-DD HH:MM']
+"""
+import argparse
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import time
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TPE = timezone(timedelta(hours=8))
+MKT_DEFAULT = os.environ.get("DASH_MKT_REPO", "/home/user/-")          # Market- 的本機複本（研究組每回合都在用）
+TW_DATA_BRANCH = "claude/cool-hamilton-caqjaw"                          # 台海期權資料分支（history/ticks）
+MKT_PATHS = ["state/futures_ticks", "state/futures_log.json", "state/market_stress.json", "state/trade", "state/cards_sent.json",
+             "reports", "research/index.json", "research/data"]
+TW_PATHS = ["history/ticks"]
+# 各檔案的最低筆數（低於就當成整理失敗、不發布，頁面沿用上一次的舊檔）
+MIN_ROWS = {"futures.json": 10, "ledger.json": 5, "picks.json": 5, "news.json": 50, "taiex.json": 3, "research.json": 20}
+GROUP_FILES = {"futures": ["futures.json"], "ledger": ["ledger.json"], "reports": ["picks.json", "news.json", "taiex.json"],
+               "research": ["research.json"], "trade": ["trade.json"]}
+ENV = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+
+
+def run(cmd, cwd, timeout=600, binary=False):
+    return subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=not binary, timeout=timeout, env=ENV)
+
+
+def fetch(repo, ref, tries=3):
+    """git fetch（失敗重試；回傳 (成功?, 訊息)）。"""
+    msg = ""
+    for i in range(tries):
+        try:
+            p = run(["git", "fetch", "-q", "origin", ref], repo, timeout=180)
+        except subprocess.TimeoutExpired:
+            msg = "逾時"
+            p = None
+        if p is not None and p.returncode == 0:
+            return True, ""
+        if p is not None:
+            msg = (p.stderr or p.stdout or "").strip()[:300]
+        if i < tries - 1:
+            time.sleep(5 * (i + 1))
+    return False, msg
+
+
+def head_info(repo, ref):
+    sha = run(["git", "rev-parse", "--short=9", ref], repo).stdout.strip()
+    ts = run(["git", "log", "-1", "--format=%cI", ref], repo).stdout.strip()
+    return sha, ts
+
+
+def tpe(ts):
+    """ISO 時間字串（可能是 UTC 或別的時區）→ 台北時間 'YYYY-MM-DD HH:MM'。"""
+    try:
+        return datetime.fromisoformat(ts).astimezone(TPE).strftime("%Y-%m-%d %H:%M")
+    except Exception:
+        return ts[:16]
+
+
+def snapshot(repo, ref, paths, dest):
+    """git archive → dest（先清空）。只收 ref 裡存在的路徑（git archive 遇到不存在的路徑會整個失敗）。"""
+    shutil.rmtree(dest, ignore_errors=True)
+    dest.mkdir(parents=True)
+    ls = run(["git", "-c", "core.quotepath=false", "ls-tree", "--name-only", ref, "--", *paths], repo)
+    present = [p for p in ls.stdout.split("\n") if p]
+    missing = [p for p in paths if p not in present]
+    p = run(["git", "archive", "--format=tar", ref, "--", *present], repo, binary=True)
+    if p.returncode != 0:
+        raise RuntimeError("git archive 失敗：" + p.stderr.decode("utf-8", "replace")[:300])
+    with tarfile.open(fileobj=io.BytesIO(p.stdout)) as t:
+        try:
+            t.extractall(dest, filter="data")
+        except TypeError:           # 舊版 Python 沒有 filter 參數
+            t.extractall(dest)
+    return missing
+
+
+def main():
+    ap = argparse.ArgumentParser(description="台股情報中心每日更新（唯讀）")
+    ap.add_argument("--mkt-repo", default=MKT_DEFAULT, help="Market- 的本機複本路徑（預設 /home/user/-）")
+    ap.add_argument("--tw-repo", default=str(HERE.parent), help="TW-strong 的本機複本路徑（預設＝這個檔案所在的 repo）")
+    ap.add_argument("--no-fetch", action="store_true", help="不 fetch，直接用本機已有的 origin/main（測試用）")
+    ap.add_argument("--anchor", help="日期窗最後一天 YYYY-MM-DD（測試用；預設台北今天）")
+    ap.add_argument("--now", help="'YYYY-MM-DD HH:MM' 台北時間（測試用）")
+    a = ap.parse_args()
+    mkt_repo, tw_repo = Path(a.mkt_repo), Path(a.tw_repo)
+    out = HERE / "data"
+
+    if not (mkt_repo / ".git").exists():
+        print(f"REFRESH FAILED：找不到 Market- 的本機複本 {mkt_repo}。請先用 add_repo 附加 wei820120-cell/Market-、clone 好，再用 --mkt-repo 指定路徑。")
+        return 2
+
+    notes = []
+    if not a.no_fetch:
+        ok, msg = fetch(mkt_repo, "main")
+        if not ok:
+            print(f"REFRESH FAILED：Market- main fetch 失敗（{msg}）；不發布，免得把舊資料當成新的。")
+            return 2
+        ok, msg = fetch(tw_repo, TW_DATA_BRANCH)
+        if not ok:
+            notes.append(f"台海期權資料分支 fetch 失敗（{msg}），改用本機已有的版本")
+    mkt_ref, tw_ref = "origin/main", f"origin/{TW_DATA_BRANCH}"
+    try:
+        mkt_sha, mkt_ts = head_info(mkt_repo, mkt_ref)
+        tw_sha, tw_ts = head_info(tw_repo, tw_ref)
+        if not mkt_sha or not tw_sha:
+            raise RuntimeError("讀不到 origin/main 或資料分支的 commit")
+        miss_m = snapshot(mkt_repo, mkt_ref, MKT_PATHS, HERE / "_snap" / "mkt")
+        miss_t = snapshot(tw_repo, tw_ref, TW_PATHS, HERE / "_snap" / "tw")
+    except Exception as e:
+        print(f"REFRESH FAILED：攤快照失敗（{type(e).__name__}: {e}）")
+        return 2
+    for tag, miss in (("Market-", miss_m), ("TW-strong", miss_t)):
+        if miss:
+            notes.append(f"{tag} 快照缺這些路徑：{', '.join(miss)}")
+
+    src = {"Market- main": f"{mkt_sha}（{tpe(mkt_ts)}）", "台海期權資料分支": f"{tw_sha}（{tpe(tw_ts)}）"}
+    cmd = [sys.executable, str(HERE / "build_data.py"), "--mkt", str(HERE / "_snap" / "mkt"), "--tw", str(HERE / "_snap" / "tw"),
+           "--out", str(out), "--src", json.dumps(src, ensure_ascii=False)]
+    if a.anchor:
+        cmd += ["--anchor", a.anchor]
+    if a.now:
+        cmd += ["--now", a.now]
+    p = run(cmd, HERE)
+    print(p.stdout.rstrip())
+    if p.stderr.strip():
+        print("--- build_data stderr（尾端）---")
+        print(p.stderr.strip()[-1800:])
+    try:
+        meta = json.loads((out / "meta.json").read_text(encoding="utf-8"))
+    except Exception as e:
+        print(f"REFRESH FAILED：build_data 沒產生 meta.json（{type(e).__name__}: {e}）")
+        return 3
+
+    # ── 自我檢查：每個檔案讀得回來、筆數夠 ──
+    ok_files, skipped = [], []
+    for g in meta.get("failed", []):
+        for fn in GROUP_FILES.get(g, []):
+            skipped.append((fn, f"整理失敗（{g}）"))
+    for fn in meta.get("files", []):
+        if fn == "meta.json" or any(fn == s[0] for s in skipped):
+            continue
+        try:
+            obj = json.loads((out / fn).read_text(encoding="utf-8"))
+        except Exception as e:
+            skipped.append((fn, f"讀不回來（{type(e).__name__}）"))
+            continue
+        if fn == "trade.json":
+            if not (isinstance(obj, dict) and all(k in obj for k in ("real", "paper", "review", "cards"))):
+                skipped.append((fn, "缺欄位"))
+                continue
+        elif fn in MIN_ROWS and len(obj) < MIN_ROWS[fn]:
+            skipped.append((fn, f"只有 {len(obj)} 筆（最低 {MIN_ROWS[fn]}）"))
+            continue
+        ok_files.append(fn)
+
+    # 讓頁面知道哪些沒更新
+    meta["files"] = ok_files + ["meta.json"]
+    meta["failed"] = sorted({*meta.get("failed", []), *[s[0].replace(".json", "") for s in skipped]})
+    (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    # ── 新鮮度（只提醒，不擋發布）──
+    anchor = date.fromisoformat(meta["anchor"])
+    for k, label in (("report", "盤後報告"), ("futures", "期貨日盤"), ("research", "研究庫")):
+        d = (meta.get("latest") or {}).get(k)
+        if d and anchor.weekday() < 5 and (anchor - date.fromisoformat(d)).days > 3:
+            notes.append(f"{label}最新只到 {d}，比今天（{anchor}）落後超過 3 天")
+        if not d:
+            notes.append(f"{label}沒有任何資料")
+    try:
+        age = datetime.now(TPE) - datetime.fromisoformat(mkt_ts)
+        notes.append(f"Market- main 最新 commit {tpe(mkt_ts)}（{int(age.total_seconds() // 3600)} 小時前）")
+    except Exception:
+        pass
+    new_today = 0
+    try:
+        new_today = sum(1 for r in json.loads((out / "research.json").read_text(encoding="utf-8")) if r["d"] == meta["anchor"])
+    except Exception:
+        pass
+
+    for n in notes:
+        print("NOTE", n)
+    for fn, why in skipped:
+        print(f"SKIPPED {fn}：{why}")
+    if not ok_files:
+        print("REFRESH FAILED：沒有任何檔案通過檢查")
+        return 3
+    print(f"SUMMARY 期貨到 {meta['latest'].get('futures')}、報告到 {meta['latest'].get('report')}、研究庫 {meta['counts'].get('research')} 檔（今天新增 {new_today}）、新聞 {meta['counts'].get('news')} 則")
+    print(f"REFRESH {'OK' if not skipped else 'PARTIAL'} built={meta['built']} anchor={meta['anchor']} files={len(ok_files) + 1}")
+    print(f"PUBLISH_PAGE {HERE / 'index.html'}")
+    print(f"PUBLISH_ROOT {HERE}")
+    print("PUBLISH_FILES " + json.dumps({f"data/{fn}": f"data/{fn}" for fn in meta["files"]}, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

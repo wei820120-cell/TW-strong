@@ -1,0 +1,6 @@
+data/
+_snap/
+test.html
+*.png
+*.tmp
+__pycache__/

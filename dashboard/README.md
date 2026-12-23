@@ -1,0 +1,36 @@
+# 台股情報中心（dashboard）
+
+把台海期權（台指期／小台／微台／加權指數）、進出場、新聞組、研究組、選股組放在同一個有選單的頁面。
+頁面是 Claude Artifact（私人網址）；這個資料夾放它的原始碼和每日更新用的腳本。
+
+## 檔案
+
+| 檔案 | 用途 |
+|---|---|
+| `index.html` | 頁面本體（Artifact 用的 HTML 片段，沒有 `<html>`／`<body>`；`fetch('data/xxx.json')` 讀資料） |
+| `build_data.py` | 把 Market- main 與台海期權資料分支的存檔整理成 `data/*.json`（唯讀；各組資料各自失敗，不互相拖累） |
+| `refresh.py` | 每日更新入口：fetch → 攤快照 → `build_data.py` → 自我檢查 → 印出要發布的檔案 |
+| `dev/make_test.py`、`dev/t1–t4.js` | 本機測試：把 `index.html` 包成完整網頁；Playwright 煙霧測試 |
+| `data/`、`_snap/`、`test.html` | 產生物（不進版控） |
+
+## 每日更新
+
+排程（台北每天晚上）叫 Claude 做三件事：
+
+1. `python3 dashboard/refresh.py`：只做唯讀的 `git fetch`（Market- `main`、TW-strong 資料分支 `claude/cool-hamilton-caqjaw`），不推任何 repo、不連別的網站、不推播。
+2. 看輸出：`REFRESH OK`／`PARTIAL` 才發布；`FAILED` 就不發布（頁面維持上一次的內容）。
+3. 用 Artifact 工具把 `index.html` 與 `data/*.json` 發布到同一個網址（`PUBLISH_*` 那幾行就是參數；`PARTIAL` 時只傳通過檢查的檔案，沒傳的沿用舊檔）。
+
+## 資料窗
+
+- 研究／選股／新聞／進出場卡片：近 30 天
+- 期貨 K 棒與微台計畫帳：近 90 天
+- 加權指數：近 90 天，只有每日收盤＋均線＋成交金額（系統沒有盤中資料）
+- 日期一律用台北今天往回算；來源檔名不寫死年份
+
+## 已知限制
+
+- 頁面讀的是存檔，不是即時報價；盤中不會跳動。
+- 台指期／小台／微台共用同一條近月價格序列（只有每點金額不同：200／50／10）。
+- 期貨 K 棒：台海期權資料分支有的日子是期交所逐筆（20 秒取樣）；其餘日子是 Market- 的輪詢報價（較稀疏），夜盤只有少數幾天。
+- 來源 repo 的報告格式若改版，`build_data.py` 的表格解析可能需要跟著改（`refresh.py` 會用最低筆數擋掉明顯壞掉的結果）。
