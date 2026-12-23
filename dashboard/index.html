@@ -121,6 +121,9 @@ svg .volbar.up{fill:var(--up);opacity:.55} svg .volbar.dn{fill:var(--dn);opacity
 .tbl td.sticky{white-space:nowrap}
 .clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .tbl .code{font-variant-numeric:tabular-nums;color:var(--muted)}
+.dgrp{display:inline-flex;align-items:center;gap:6px;max-width:100%}
+.tbl tr.joined td{border-bottom-color:transparent;padding-bottom:3px}
+.tbl tr.joined+tr td{padding-top:3px}
 .list{list-style:none;margin:0;padding:0}
 .list>li{padding:10px 0;border-bottom:1px solid var(--line2)}
 .list>li:last-child{border-bottom:0}
@@ -130,15 +133,6 @@ svg .volbar.up{fill:var(--up);opacity:.55} svg .volbar.dn{fill:var(--dn);opacity
 .link{color:var(--ink);text-decoration:none;font-weight:500;overflow-wrap:anywhere}
 .link:hover{color:var(--accent);text-decoration:underline}
 .meta{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:4px;color:var(--muted);font-size:12px;align-items:center}
-details.topic{border-bottom:1px solid var(--line2);padding:2px 0}
-details.topic:last-child{border-bottom:0}
-details.topic>summary{list-style:none;cursor:pointer;padding:10px 0;display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px}
-details.topic>summary::-webkit-details-marker{display:none}
-details.topic>summary .car{color:var(--muted);transition:transform .15s}
-details.topic[open]>summary .car{transform:rotate(90deg)}
-details.topic .ttl{font-weight:600;overflow-wrap:anywhere}
-details.topic .one{color:var(--ink2);font-size:13px;margin-top:3px;overflow-wrap:anywhere}
-details.topic .body{padding:0 0 12px 26px}
 .bar{display:inline-block;height:6px;border-radius:3px;background:var(--accent);vertical-align:middle;margin-right:6px;opacity:.8}
 .tabbar{display:none}
 .skel{color:var(--muted);padding:40px 0;text-align:center}
@@ -714,68 +708,76 @@ async function pageNews(root) {
 /* ───────── 頁面：研究組 ───────── */
 async function pageResearch(root) {
   const rs = await load('research');
-  const days = [...new Set(rs.map(r => r.d))].sort().reverse();
-  const S = Object.assign({ day: days[0], view: 'topic', st: 'all', kind: 'all', imp: 'all' }, store.get('res', {}));
-  if (!days.includes(S.day)) S.day = days[0];
-  const stTone = { 已證實: 'acc', 傳聞: 'warn', 混合: '' };
+  const RANK = { 受惠: 0, 中性: 1, 受傷: 2, 其他: 3 };
   const impTone = { 受惠: 'up', 受傷: 'dn', 中性: '', 其他: '' };
-  const card = el('div', { class: 'card' });
-  const body = el('div');
-  const count = el('span', { class: 'muted' });
-  const daySel = select(days.map(d => ({ v: d, t: `${dlabel(d)} · ${rs.filter(r => r.d === d).length} 題` })), S.day, v => { S.day = v; render(); }, '日期');
+  const stTone = { 已證實: 'acc', 傳聞: 'warn', 混合: '' };
+  // 一筆＝一檔標的在一個題材裡的角色（這一頁只放標的；沒標個股的題材不會出現）
+  const links = [];
+  for (const r of rs) for (const s of r.stocks) links.push({ d: r.d, code: s[0], name: s[1], imp: s[2], role: s[3], note: s[4], t: r.t, st: r.st });
+  const S = Object.assign({ day: null, view: 'day', imp: 'all' }, store.get('res2', {}));
+  if (S.view !== 'day' && S.view !== 'top') S.view = 'day';
+  const uniq = arr => new Set(arr.map(l => l.code)).size;
+  const stockCell = l => el('span', null, el('span', { class: 'code' }, l.code + ' '), l.name);
+  let curDays = [];
+  const card = el('div', { class: 'card' }), body = el('div'), count = el('span', { class: 'muted' }), note = el('p', { class: 'hint' });
+  const daySel = el('select', { class: 'sel', 'aria-label': '日期', onchange: () => { S.day = daySel.value; render(); } });
   const prev = el('button', { class: 'btn', type: 'button', 'aria-label': '前一天', onclick: () => step(1) }, '‹'), next = el('button', { class: 'btn', type: 'button', 'aria-label': '後一天', onclick: () => step(-1) }, '›');
-  const step = d => { const i = days.indexOf(S.day) + d; if (i >= 0 && i < days.length) { S.day = days[i]; render(); } };
-  const viewSeg = seg([{ v: 'topic', t: '依題材' }, { v: 'stock', t: '依標的' }, { v: 'top', t: '近 30 天熱度' }], S.view, v => { S.view = v; render(); }, '檢視');
-  const stSeg = select([{ v: 'all', t: '狀態：全部' }, { v: '已證實', t: '狀態：已證實' }, { v: '混合', t: '狀態：混合' }, { v: '傳聞', t: '狀態：傳聞' }], S.st, v => { S.st = v; render(); }, '狀態');
-  const kindSeg = select([{ v: 'all', t: '類型：全部' }, { v: '個股', t: '類型：個股' }, { v: '事件', t: '類型：事件' }, { v: '產業', t: '類型：產業' }], S.kind, v => { S.kind = v; render(); }, '類型');
-  const impSeg = select([{ v: 'all', t: '標籤：全部' }, { v: '受惠', t: '標籤：只看受惠' }], S.imp, v => { S.imp = v; render(); }, '標籤');
-  const stockCell = s => el('span', null, el('span', { class: 'code' }, s[0] + ' '), s[1]);
-  function filtered() {
-    return rs.filter(r => r.d === S.day && (S.st === 'all' || r.st === S.st) && (S.kind === 'all' || r.k === S.kind));
+  const step = d => { const i = curDays.indexOf(S.day) + d; if (i >= 0 && i < curDays.length) { S.day = curDays[i]; render(); } };
+  const dgrp = el('span', { class: 'dgrp' }, prev, daySel, next);
+  const viewSeg = seg([{ v: 'day', t: '每日清單' }, { v: 'top', t: '近 30 天熱度' }], S.view, v => { S.view = v; render(); }, '檢視');
+  const impSel = select([{ v: 'all', t: '標籤：全部' }, { v: '受惠', t: '標籤：只看受惠' }], S.imp, v => { S.imp = v; render(); }, '標籤');
+  function renderDay(rows) {
+    const g = new Map();
+    for (const l of rows) { if (!g.has(l.code)) g.set(l.code, { code: l.code, items: [] }); g.get(l.code).items.push(l); }
+    const groups = [...g.values()];
+    for (const x of groups) { x.items.sort((a, b) => RANK[a.imp] - RANK[b.imp] || a.t.localeCompare(b.t)); x.best = RANK[x.items[0].imp]; }
+    groups.sort((a, b) => a.best - b.best || b.items.length - a.items.length || a.code.localeCompare(b.code));
+    const flat = [];
+    for (const x of groups) x.items.forEach((l, i) => flat.push({ ...l, first: i === 0, last: i === x.items.length - 1 }));
+    const t = table([
+      { h: '標的', sticky: true, v: l => l.first ? stockCell(l) : '' },
+      { h: '標籤', v: l => chip(l.imp === '其他' && l.note ? l.note : l.imp, impTone[l.imp]) },
+      { h: '題材', cls: 'wrap', v: l => clampCell(l.t) },
+      { h: '依據', v: l => l.st ? chip(l.st, stTone[l.st]) : '' },
+      { h: '角色與說明', cls: 'wrap', v: l => clampCell(l.role) }], flat);
+    [...t.querySelectorAll('tbody tr')].forEach((tr, i) => { if (!flat[i].last) tr.classList.add('joined'); });
+    const topics = new Set(rows.map(l => l.t)).size;
+    count.textContent = `${groups.length} 檔標的 · 來自 ${topics} 個題材`;
+    const total = rs.filter(r => r.d === S.day).length;
+    note.textContent = total > topics ? `這天共研究 ${total} 題，其中 ${total - topics} 題沒有${S.imp === 'all' ? '標示個股' : '受惠標的'}（事件類研究多半不標個股），所以不在清單裡。` : '';
+    body.replaceChildren(t);
   }
-  function renderTopics() {
-    const rows = filtered();
-    count.textContent = `${rows.length} 題、${new Set(rows.flatMap(r => r.stocks.filter(s => S.imp === 'all' || s[2] === '受惠').map(s => s[0]))).size} 檔標的`;
-    body.replaceChildren(...rows.map(r => {
-      const st = r.stocks.filter(s => S.imp === 'all' || s[2] === '受惠');
-      return el('details', { class: 'topic' }, el('summary', null, el('span', { class: 'car', 'aria-hidden': 'true' }, '▸'),
-        el('div', null, el('div', { class: 'ttl' }, r.t), el('div', { class: 'meta' }, chip(r.k), r.st ? chip(r.st, stTone[r.st]) : null, r.ev ? el('span', null, r.ev) : null, r.hz ? el('span', null, r.hz) : null,
-          el('span', null, r.stocks.length ? `${r.stocks.length} 檔標的（受惠 ${r.stocks.filter(s => s[2] === '受惠').length}）` : '沒有標的')), r.one ? el('div', { class: 'one' }, r.one) : null)),
-        el('div', { class: 'body' }, st.length ? table([{ h: '標的', v: stockCell }, { h: '標籤', v: s => chip(s[2] === '其他' && s[4] ? s[4] : s[2], impTone[s[2]]) }, { h: '角色與說明', cls: 'wrap', v: s => s[3] }], st) : el('p', { class: 'hint' }, '這一題沒有標示個股（事件類不標個股，或沒有直接證據）。')));
-    }));
-    if (!rows.length) body.replaceChildren(el('div', { class: 'empty' }, '這一天沒有符合的研究'));
-  }
-  function aggStocks(rows) {
+  function renderTop(all) {
     const m = new Map();
-    for (const r of rows) for (const s of r.stocks) {
-      let a = m.get(s[0]); if (!a) m.set(s[0], a = { code: s[0], name: s[1], imp: { 受惠: 0, 中性: 0, 受傷: 0, 其他: 0 }, topics: [], days: new Set() });
-      a.imp[s[2]] = (a.imp[s[2]] || 0) + 1; a.topics.push(r); a.days.add(r.d);
+    for (const l of all) {
+      let a = m.get(l.code); if (!a) m.set(l.code, a = { code: l.code, name: l.name, days: new Set(), topics: new Set(), imp: { 受惠: 0, 中性: 0, 受傷: 0, 其他: 0 }, last: l.d });
+      a.days.add(l.d); a.topics.add(l.t); a.imp[l.imp] = (a.imp[l.imp] || 0) + 1; if (l.d > a.last) a.last = l.d;
     }
-    return [...m.values()];
-  }
-  function renderStocks() {
-    const agg = aggStocks(filtered()).filter(a => S.imp === 'all' || a.imp['受惠'] > 0).sort((a, b) => b.imp['受惠'] - a.imp['受惠'] || b.topics.length - a.topics.length || a.code.localeCompare(b.code));
-    count.textContent = `${agg.length} 檔標的`;
-    body.replaceChildren(agg.length ? table([{ h: '標的', v: a => stockCell([a.code, a.name]), sticky: true }, { h: '受惠', cls: 'num', v: a => a.imp['受惠'] ? el('span', { class: 'up' }, a.imp['受惠']) : '' }, { h: '中性', cls: 'num', v: a => a.imp['中性'] || '' }, { h: '受傷', cls: 'num', v: a => a.imp['受傷'] ? el('span', { class: 'dn' }, a.imp['受傷']) : '' },
-      { h: '出現在哪些題材', cls: 'wrap', v: a => clampCell(a.topics.map(t => t.t).join('；')) }], agg) : el('div', { class: 'empty' }, '這一天沒有標的'));
-  }
-  function renderTop() {
-    const agg = aggStocks(rs.filter(r => (S.st === 'all' || r.st === S.st) && (S.kind === 'all' || r.k === S.kind))).filter(a => S.imp === 'all' || a.imp['受惠'] > 0)
-      .sort((a, b) => b.days.size - a.days.size || b.imp['受惠'] - a.imp['受惠'] || a.code.localeCompare(b.code)).slice(0, 60);
-    count.textContent = `前 ${agg.length} 檔`;
-    body.replaceChildren(table([{ h: '標的', v: a => stockCell([a.code, a.name]), sticky: true }, { h: '出現天數', cls: 'num', v: a => a.days.size }, { h: '題材數', cls: 'num', v: a => a.topics.length },
+    const agg = [...m.values()].sort((a, b) => b.days.size - a.days.size || b.imp['受惠'] - a.imp['受惠'] || a.code.localeCompare(b.code)).slice(0, 60);
+    count.textContent = `前 ${agg.length} 檔（共 ${m.size} 檔）`;
+    note.textContent = '依「出現在幾天的研究裡」排序；一天內多個題材提到同一檔只算一天。';
+    body.replaceChildren(table([{ h: '標的', v: stockCell, sticky: true }, { h: '出現天數', cls: 'num', v: a => a.days.size }, { h: '題材數', cls: 'num', v: a => a.topics.size },
       { h: '受惠', cls: 'num', v: a => a.imp['受惠'] ? el('span', { class: 'up' }, a.imp['受惠']) : '' }, { h: '中性', cls: 'num', v: a => a.imp['中性'] || '' }, { h: '受傷', cls: 'num', v: a => a.imp['受傷'] ? el('span', { class: 'dn' }, a.imp['受傷']) : '' },
-      { h: '最近一次', v: a => md([...a.days].sort().reverse()[0]), cls: 'code' }], agg));
+      { h: '最近一次', v: a => md(a.last), cls: 'code' }], agg));
   }
   function render() {
-    store.set('res', { view: S.view, st: S.st, kind: S.kind, imp: S.imp });
-    daySel.value = S.day; viewSeg.set(S.view); stSeg.value = S.st; kindSeg.value = S.kind; impSeg.value = S.imp;
-    const i = days.indexOf(S.day); prev.disabled = i >= days.length - 1; next.disabled = i <= 0;
-    daySel.hidden = prev.hidden = next.hidden = S.view === 'top';
-    if (S.view === 'topic') renderTopics(); else if (S.view === 'stock') renderStocks(); else renderTop();
+    store.set('res2', { view: S.view, imp: S.imp });
+    const all = links.filter(l => S.imp === 'all' || l.imp === '受惠');
+    const byDay = new Map();
+    for (const l of all) { if (!byDay.has(l.d)) byDay.set(l.d, []); byDay.get(l.d).push(l); }
+    curDays = [...byDay.keys()].sort().reverse();
+    if (!curDays.includes(S.day)) S.day = curDays[0] || null;
+    viewSeg.set(S.view); impSel.value = S.imp;
+    const isDay = S.view === 'day';
+    dgrp.hidden = !isDay;
+    daySel.replaceChildren(...curDays.map(d => el('option', { value: d }, `${dlabel(d)} · ${uniq(byDay.get(d))} 檔`)));
+    if (S.day) daySel.value = S.day;
+    const i = curDays.indexOf(S.day); prev.disabled = i < 0 || i >= curDays.length - 1; next.disabled = i <= 0;
+    if (!all.length) { count.textContent = ''; note.textContent = ''; body.replaceChildren(el('div', { class: 'empty' }, '研究庫近 30 天沒有標示個股的研究')); return; }
+    if (isDay) renderDay(byDay.get(S.day)); else renderTop(all);
   }
-  card.append(el('div', { class: 'row' }, viewSeg, prev, daySel, next, count), el('div', { class: 'row', style: 'margin-top:8px' }, stSeg, kindSeg, impSeg),
-    el('p', { class: 'hint' }, '標籤：受惠＝紅、受傷＝綠（台股慣例，不是好壞）；事件類研究多半不標個股。研究庫保留近 30 天，每天跑研究輪次後更新。'), body);
+  card.append(el('div', { class: 'row' }, viewSeg, dgrp, impSel, count), body, note,
+    el('p', { class: 'hint' }, '只放研究組研究出來的標的。標籤：受惠＝紅、受傷＝綠（台股慣例，不是好壞）；日期＝研究組第一次研究那個題材的那天；保留近 30 天，每天晚上更新。'));
   root.replaceChildren(card);
   render();
 }
@@ -839,7 +841,7 @@ const PAGES = [
   { id: 'futures', label: '台海期權', title: '台海期權', sub: '台指期、小台、微台與加權指數的走勢、K 棒與策略訊號', fn: pageFutures },
   { id: 'trade', label: '進出場', title: '進出場', sub: '個股期貨的實單帳與模擬帳，以及研究交付的卡片', fn: pageTrade },
   { id: 'news', label: '新聞組', title: '新聞組', sub: '系統抓到並評分的新聞與公告訊號', fn: pageNews },
-  { id: 'research', label: '研究組', title: '研究組', sub: '每日研究題材與受惠標的，可選日期、保留近 30 天', fn: pageResearch },
+  { id: 'research', label: '研究組', title: '研究組', sub: '研究組每天研究出來的標的（受惠／中性／受傷），可選日期、保留近 30 天', fn: pageResearch },
   { id: 'picks', label: '選股組', title: '選股組', sub: '每日強勢標的與逆勢榜，可選日期、保留近 30 天', fn: pagePicks },
 ];
 const main = document.getElementById('main'), nav = document.getElementById('nav'), tabbar = document.getElementById('tabbar');

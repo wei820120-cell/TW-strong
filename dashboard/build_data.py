@@ -383,8 +383,25 @@ def norm_imp(s):
     return "其他"
 
 
+def research_first_dates():
+    """每個題材「第一次研究」的日期（題材檔名後綴 → YYYY-MM-DD）。
+    研究庫的 .md 檔名開頭是日期（YYYY-MM-DD-題材.md）；題材之後被更新時會多出一份新日期的檔，而 index.json 只記最新那份，
+    直接拿 index 的日期會把「12/23 更新過的舊題材」算成 12/23 新研究的。同題材所有檔名日期取最小值，才是原始研究日。
+    檔名清單由 refresh.py 存在 research/_files.txt；沒有這個檔就退回 index 的日期。"""
+    first = {}
+    p = os.path.join(SNAP_MKT, "research", "_files.txt")
+    if not os.path.exists(p):
+        return first
+    for ln in open(p, encoding="utf-8").read().splitlines():
+        m = re.match(r"^(?:research/)?(\d{4}-\d{2}-\d{2})-(.+)\.md$", ln.strip())
+        if m:
+            first[m.group(2)] = min(first.get(m.group(2), m.group(1)), m.group(1))
+    return first
+
+
 def build_research():
     idx = json.load(open(os.path.join(SNAP_MKT, "research/index.json"), encoding="utf-8"))
+    first = research_first_dates()
     data = {}
     for f in glob.glob(os.path.join(SNAP_MKT, "research/data/*.json")):
         try:
@@ -399,6 +416,13 @@ def build_research():
         except Exception:
             warn(f"研究索引略過（日期無法解析）：{topic[:40]}")
             continue
+        mf = re.match(r"^\d{4}-\d{2}-\d{2}-(.+)\.md$", str(meta.get("file", "")))
+        f0 = first.get(mf.group(1)) if mf else None
+        if f0:
+            try:
+                d = min(d, date.fromisoformat(f0))       # 原始研究日（見 research_first_dates）
+            except ValueError:
+                pass
         if d < CUTOFF:
             continue
         j = data.get(topic, {})

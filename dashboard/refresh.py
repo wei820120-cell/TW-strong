@@ -123,6 +123,11 @@ def main():
             raise RuntimeError("讀不到 origin/main 或資料分支的 commit")
         miss_m = snapshot(mkt_repo, mkt_ref, MKT_PATHS, HERE / "_snap" / "mkt")
         miss_t = snapshot(tw_repo, tw_ref, TW_PATHS, HERE / "_snap" / "tw")
+        # 研究庫 .md 檔名開頭是日期；存一份檔名清單，build_data 用它算「題材第一次研究是哪天」
+        rdir = HERE / "_snap" / "mkt" / "research"
+        rdir.mkdir(parents=True, exist_ok=True)
+        ls = run(["git", "-c", "core.quotepath=false", "ls-tree", "--name-only", mkt_ref, "research/"], mkt_repo)
+        (rdir / "_files.txt").write_text(ls.stdout, encoding="utf-8")
     except Exception as e:
         print(f"REFRESH FAILED：攤快照失敗（{type(e).__name__}: {e}）")
         return 2
