@@ -122,6 +122,7 @@
           var brange = (cur.high - cur.low) / st.open * 100;
           if (jump >= o.tick_jump_pct || brange >= o.bar_range_pct) {
             flat(i, price, "blowoff", "出場", "日線連漲／連跌 3 天以上，行情亂跳，提早全出 " + Math.round(price));
+            if (o.halt_after_blowoff !== false) st.halted = true;
             continue;
           }
         }
