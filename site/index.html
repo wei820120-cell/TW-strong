@@ -183,7 +183,8 @@ var SHOW_PARAMS=false;
 if(SHOW_PARAMS||location.hash==="#params") $("paramsCard").hidden=false;
 var PRESETS=[
   {id:"cur",  name:"突破策略A（原版：加到 4 口）", o:{}, note:"原版（12/11 以前 bot 的設定）：固定停損 0.15%，最多加到 4 口，一天最多進 2 次，進場前振幅至少 0.3%。"},
-  {id:"combo",name:"突破策略A1（振幅 1.0% + 3 口起最後加碼價 + 進 3 次）", o:{min_open_range_pct:1.0,max_entries:3,lf_lots:3}, note:"進場前日內振幅至少 1.0%，一天最多進 3 次，加到 3 口後停損移到最後加碼價。"}
+  {id:"combo",name:"突破策略A1（振幅 1.0% + 3 口起最後加碼價 + 進 3 次）", o:{min_open_range_pct:1.0,max_entries:3,lf_lots:3}, note:"進場前日內振幅至少 1.0%，一天最多進 3 次，加到 3 口後停損移到最後加碼價。"},
+  {id:"one",name:"突破策略A1 一口版（實單起步：最多 1 口、不加碼）", o:{min_open_range_pct:1.0,max_entries:3,lf_lots:3,max_lots:1}, note:"和 A1 同樣的進場條件與停損，但一天最多只持 1 口、不加碼。這是自動下單起步會用的設定。請搭配上面的滑價按鈕看：加碼在這段資料裡扣掉成本後是淨虧的，但樣本只有 36 天、很可能是這段行情的特性，不要當成定論。"}
 ];
 
 /* ---------- 參數表單 ---------- */
