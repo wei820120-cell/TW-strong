@@ -8,6 +8,7 @@
     fee_per_side: 20,       // 手續費：每口單邊
     tax_rate: 0.00002,      // 期交稅：十萬分之二，買賣各一次
     slip_pts: 0,            // 滑價：每口、每次成交（進場／加碼／出場各算一次）吃掉幾點；0＝不算（理想成交）
+    stop_slip_pts: 0,       // 停損額外滑價：停損、虧損上限、提早出場這幾種「被動出場」每口再多吃幾點（快市場停損會滑得比進場多）；0＝不另外算
     capital: 1000000, daily_loss_pct: 3.0,
     unit_lots: 1, max_lots: 4,
     active_range_pct: 1.0,  // 振幅達此 % 才准加碼
@@ -71,6 +72,7 @@
     function flat(i, price, key, kind, text) {
       var sign = st.dir === "long" ? 1 : -1, pts = (price - st.avg) * sign * st.lots, lots = st.lots;
       st.real += pts; st.lots = 0; st.avg = null;
+      if (key.indexOf("stop") === 0 || key === "dailyloss" || key === "blowoff") st.stopLots = (st.stopLots || 0) + lots;
       alert(key, kind, i, price, text + "（" + lots + " 口，" + (pts >= 0 ? "+" : "") + Math.round(pts) + " 點）");
     }
     function stopPrice(price, sign) {       // 停損價：固定 stop_pct，再依實驗開關往有利方向收緊
@@ -176,10 +178,11 @@
     var gross = pyRound(pts * o.mult);
     var fee = Math.round(fills * unit * 2 * o.fee_per_side);
     var tax = fills * 2 * halfUp(st.open * o.mult * unit * o.tax_rate);
-    var slip = Math.round(fills * unit * 2 * (o.slip_pts || 0) * o.mult);
+    var slipStop = Math.round((st.stopLots || 0) * (o.stop_slip_pts || 0) * o.mult);
+    var slip = Math.round(fills * unit * 2 * (o.slip_pts || 0) * o.mult) + slipStop;
     var pos = null;                       // 目前持倉（給即時頁面顯示用，不影響回測數字）
     if (st.lots) { var sg = st.dir === "long" ? 1 : -1; pos = { dir: st.dir, lots: st.lots, avg: st.avg, stop: stopPrice(lastP, sg), unreal: unreal(lastP) }; }
-    return { date: day.date, entries: st.entries, adds: st.adds, pts: pts, gross: gross, fee: fee, tax: tax, slip: slip,
+    return { date: day.date, entries: st.entries, adds: st.adds, pts: pts, gross: gross, fee: fee, tax: tax, slip: slip, slipStop: slipStop,
       twd: gross - fee - tax - slip, lotsLeft: st.lots, events: ev, open: st.open, close: lastP, hi: st.hi, lo: st.lo,
       pos: pos, halted: st.halted, qualified: st.q, dir: st.dir };
   }
@@ -194,7 +197,7 @@
     return { n: n, net: net, wins: wins, winRate: n ? wins / n : 0, dd: dd, pf: l ? w / -l : 0,
       avgWin: wins ? w / wins : 0, avgLoss: n - wins ? l / (n - wins) : 0,
       noBest1: n ? net - sorted[0] : 0, noBest2: n > 1 ? net - sorted[0] - sorted[1] : 0,
-      firstHalf: sum(tw.slice(0, h)), secondHalf: sum(tw.slice(h)), fee: sum(results.map(function (r) { return r.fee; })), tax: sum(results.map(function (r) { return r.tax; })), slip: sum(results.map(function (r) { return r.slip || 0; })) };
+      firstHalf: sum(tw.slice(0, h)), secondHalf: sum(tw.slice(h)), fee: sum(results.map(function (r) { return r.fee; })), tax: sum(results.map(function (r) { return r.tax; })), slip: sum(results.map(function (r) { return r.slip || 0; })), slipStop: sum(results.map(function (r) { return r.slipStop || 0; })) };
   }
 
   var api = { DEF: DEF, run: run, summarize: summarize, hhmm: hhmm };
