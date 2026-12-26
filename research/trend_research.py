@@ -37,7 +37,7 @@ def read_taifex_csv(paths: list[str]) -> pd.DataFrame:
     for p in paths:
         for enc in ("utf-8-sig", "big5", "cp950"):
             try:
-                frames.append(pd.read_csv(p, encoding=enc, thousands=","))
+                frames.append(pd.read_csv(p, encoding=enc, thousands=",", index_col=False, low_memory=False))
                 break
             except UnicodeDecodeError:
                 continue
