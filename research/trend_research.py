@@ -128,6 +128,12 @@ def positions(df: pd.DataFrame, kind: str, n: int, ma_filter: bool = False, targ
                 cur, top, bot, stop = 0, np.nan, np.nan, np.nan
             pos.append(cur)
         pos = pd.Series(pos, index=df.index, dtype=float)
+    elif kind in ("ensemble", "ensemble_vt"):
+        # 事先固定、不調參：唐奇安 20／55／100 三個持有狀態平均（0～1）；_vt 再乘「目標波動度／近期波動度」（上限 1 倍）
+        pos = sum(positions(df, "donchian", k) for k in (20, 55, 100)) / 3
+        if kind == "ensemble_vt":
+            vol = df["ret"].rolling(20).std() * np.sqrt(252)
+            pos = pos * (target_vol / vol).clip(upper=1.0).fillna(0.0)
     elif kind == "tsmom":
         sig = (c.pct_change(n) > 0).astype(float)
         vol = df["ret"].rolling(20).std() * np.sqrt(252)
@@ -182,7 +188,7 @@ def main(argv=None) -> None:
     bh = df["ret"]
     print("買進持有（全期）：", fmt(metrics(bh)))
     print("買進持有（樣本外）：", fmt(metrics(bh.iloc[cut:])), "\n")
-    grid = [("donchian", n, f) for n in (20, 55, 100) for f in (False, True)] + [("ma", n, False) for n in (50, 100, 200)] + [("tsmom", n, f) for n in (60, 120, 250) for f in (False, True)] + [("darvas", k, f) for k in (3, 5) for f in (False, True)]
+    grid = [("donchian", n, f) for n in (20, 55, 100) for f in (False, True)] + [("ma", n, False) for n in (50, 100, 200)] + [("tsmom", n, f) for n in (60, 120, 250) for f in (False, True)] + [("darvas", k, f) for k in (3, 5) for f in (False, True)] + [("ensemble", 0, False), ("ensemble_vt", 0, False)]
     table = []
     for kind, n, f in grid:
         r = run(df, positions(df, kind, n, f))
