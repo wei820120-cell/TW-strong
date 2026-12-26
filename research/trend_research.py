@@ -63,7 +63,7 @@ def read_taifex_csv(paths: list[str]) -> pd.DataFrame:
         ret = np.nan
         if i > 0 and (dates[i - 1], near["month"]) in prev_close.index:
             ret = near["收盤價"] / prev_close[(dates[i - 1], near["month"])] - 1
-        rows.append({"date": d, "open": near["開盤價"], "high": near["最高價"], "low": near["最低價"], "close": near["收盤價"], "ret": ret})
+        rows.append({"date": d, "open": near["開盤價"], "high": near["最高價"], "low": near["最低價"], "close": near["收盤價"], "ret": ret, "volume": pd.to_numeric(near.get("成交量"), errors="coerce")})
     out = pd.DataFrame(rows).set_index("date")
     return out.dropna(subset=["ret"])
 
