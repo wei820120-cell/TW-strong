@@ -1,0 +1,21 @@
+{
+ "id": "b14-hold-long-night",
+ "origin": "baseline",
+ "title": "夜盤單向做多持有（市場漂移基準）",
+ "claim": "夜盤開盤後進場做多、持有到 04:50。",
+ "testable": true,
+ "why_not_testable": "",
+ "rule": {
+  "family": "hold",
+  "params": {
+   "side": "long"
+  },
+  "exits": {
+   "bar_min": 5
+  },
+  "session": "night"
+ },
+ "frozen_at": "2026-12-26",
+ "status": "idea",
+ "notes": "基準線：教科書預設參數，不是任何影片的說法；用來知道「隨便一個常見規則」在這段資料的表現，當作影片策略的比較基準。"
+}

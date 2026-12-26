@@ -1,0 +1,89 @@
+{
+ "rules": {
+  "1b4b66c60e3c": {
+   "data_range": "2026-10-29～2026-12-18",
+   "first_card": "b09-bollinger-20-2-breakout-day",
+   "first_tested": "2026-12-26"
+  },
+  "2fbcacfe6241": {
+   "data_range": "2026-10-29～2026-12-18",
+   "first_card": "b04-orb30-reverse-day",
+   "first_tested": "2026-12-26"
+  },
+  "44c2d0dcaf0f": {
+   "data_range": "2026-10-29～2026-12-18",
+   "first_card": "b17-bollinger-20-2-revert-night",
+   "first_tested": "2026-12-26"
+  },
+  "470fff6ecf96": {
+   "data_range": "2026-10-29～2026-12-18",
+   "first_card": "b06-macross-5-20-trend-day",
+   "first_tested": "2026-12-26"
+  },
+  "4ebc2ac7c7f6": {
+   "data_range": "2026-10-29～2026-12-18",
+   "first_card": "b02-hold-short-day",
+   "first_tested": "2026-12-26"
+  },
+  "5bf6413de972": {
+   "data_range": "2026-10-29～2026-12-18",
+   "first_card": "b10-rsi-14-revert-day",
+   "first_tested": "2026-12-26"
+  },
+  "6c9095524695": {
+   "data_range": "2026-10-29～2026-12-18",
+   "first_card": "b13-prevhl-breakout-day",
+   "first_tested": "2026-12-26"
+  },
+  "7d033493fd5e": {
+   "data_range": "2026-10-29～2026-12-18",
+   "first_card": "b12-gap-follow-day",
+   "first_tested": "2026-12-26"
+  },
+  "8113d2ff2a6c": {
+   "data_range": "2026-10-29～2026-12-18",
+   "first_card": "b11-gap-fade-day",
+   "first_tested": "2026-12-26"
+  },
+  "a26d16ffda1c": {
+   "data_range": "2026-10-29～2026-12-18",
+   "first_card": "b14-hold-long-night",
+   "first_tested": "2026-12-26"
+  },
+  "c080b395c6ca": {
+   "data_range": "2026-10-29～2026-12-18",
+   "first_card": "b03-orb15-breakout-day",
+   "first_tested": "2026-12-26"
+  },
+  "c37833748629": {
+   "data_range": "2026-10-29～2026-12-18",
+   "first_card": "b07-macross-5-20-fade-day",
+   "first_tested": "2026-12-26"
+  },
+  "c70ba6f52c6e": {
+   "data_range": "2026-10-29～2026-12-18",
+   "first_card": "b15-orb15-breakout-night",
+   "first_tested": "2026-12-26"
+  },
+  "cceb3127e210": {
+   "data_range": "2026-10-29～2026-12-18",
+   "first_card": "b08-bollinger-20-2-revert-day",
+   "first_tested": "2026-12-26"
+  },
+  "d47f2607cc87": {
+   "data_range": "2026-10-29～2026-12-18",
+   "first_card": "b01-hold-long-day",
+   "first_tested": "2026-12-26"
+  },
+  "da43fc96764b": {
+   "data_range": "2026-10-29～2026-12-18",
+   "first_card": "b16-macross-5-20-trend-night",
+   "first_tested": "2026-12-26"
+  },
+  "efb6084442d1": {
+   "data_range": "2026-10-29～2026-12-18",
+   "first_card": "b05-orb15-fade-day",
+   "first_tested": "2026-12-26"
+  }
+ }
+}

@@ -1,0 +1,21 @@
+{
+ "id": "b02-hold-short-day",
+ "origin": "baseline",
+ "title": "日盤單向做空持有（市場漂移基準）",
+ "claim": "日盤開盤後進場做空、持有到 13:25。",
+ "testable": true,
+ "why_not_testable": "",
+ "rule": {
+  "family": "hold",
+  "params": {
+   "side": "short"
+  },
+  "exits": {
+   "bar_min": 5
+  },
+  "session": "day"
+ },
+ "frozen_at": "2026-12-26",
+ "status": "idea",
+ "notes": "基準線：教科書預設參數，不是任何影片的說法；用來知道「隨便一個常見規則」在這段資料的表現，當作影片策略的比較基準。"
+}

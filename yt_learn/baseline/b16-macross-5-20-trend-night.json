@@ -1,0 +1,23 @@
+{
+ "id": "b16-macross-5-20-trend-night",
+ "origin": "baseline",
+ "title": "夜盤 5／20 均線交叉順勢（5 分 K，停損 0.3%）",
+ "claim": "夜盤均線交叉順勢。",
+ "testable": true,
+ "why_not_testable": "",
+ "rule": {
+  "family": "ma_cross",
+  "params": {
+   "fast": 5,
+   "slow": 20
+  },
+  "exits": {
+   "stop_pct": 0.3,
+   "bar_min": 5
+  },
+  "session": "night"
+ },
+ "frozen_at": "2026-12-26",
+ "status": "idea",
+ "notes": "基準線：教科書預設參數，不是任何影片的說法；用來知道「隨便一個常見規則」在這段資料的表現，當作影片策略的比較基準。"
+}

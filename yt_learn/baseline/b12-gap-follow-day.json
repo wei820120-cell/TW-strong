@@ -1,0 +1,24 @@
+{
+ "id": "b12-gap-follow-day",
+ "origin": "baseline",
+ "title": "日盤開盤缺口順勢（缺口 ≥ 0.5%，等 5 分鐘，停損 0.5%）",
+ "claim": "開盤跳空超過 0.5%，5 分鐘後順著缺口方向做。",
+ "testable": true,
+ "why_not_testable": "",
+ "rule": {
+  "family": "gap",
+  "params": {
+   "min_gap_pct": 0.5,
+   "wait_min": 5,
+   "mode": "follow"
+  },
+  "exits": {
+   "stop_pct": 0.5,
+   "bar_min": 5
+  },
+  "session": "day"
+ },
+ "frozen_at": "2026-12-26",
+ "status": "idea",
+ "notes": "基準線：教科書預設參數，不是任何影片的說法；用來知道「隨便一個常見規則」在這段資料的表現，當作影片策略的比較基準。"
+}

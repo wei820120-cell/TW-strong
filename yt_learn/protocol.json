@@ -1,0 +1,13 @@
+{
+  "說明": "回測判定的門檻，先寫死再看結果（不准看了成績再調門檻）。改門檻要在 commit 訊息說明原因。",
+  "min_trades": 30,
+  "min_days": 20,
+  "min_pf": 1.2,
+  "ci_level": 0.9,
+  "boot_iters": 2000,
+  "seed": 20261226,
+  "split_frac": 0.6,
+  "stress_extra_slip_pts": 2.0,
+  "min_neighbor_positive_share": 0.5,
+  "min_forward_days": 10
+}

@@ -1,0 +1,23 @@
+{
+ "id": "b05-orb15-fade-day",
+ "origin": "baseline",
+ "title": "日盤 15 分鐘開盤區間假突破反向（停損 0.3%）",
+ "claim": "區間突破時反向做（賭假突破）。",
+ "testable": true,
+ "why_not_testable": "",
+ "rule": {
+  "family": "orb",
+  "params": {
+   "range_min": 15,
+   "mode": "fade"
+  },
+  "exits": {
+   "stop_pct": 0.3,
+   "bar_min": 5
+  },
+  "session": "day"
+ },
+ "frozen_at": "2026-12-26",
+ "status": "idea",
+ "notes": "基準線：教科書預設參數，不是任何影片的說法；用來知道「隨便一個常見規則」在這段資料的表現，當作影片策略的比較基準。"
+}

@@ -1,0 +1,107 @@
+# yt-learn：抓 YouTube 影片逐字稿，存進 yt_learn/data，再推回「觸發這次執行的那個分支」。
+# 為什麼用 Actions：雲端 Claude 工作階段的網路白名單連不到 youtube.com；GitHub 的機器連得到（但 YouTube 有時會擋資料中心 IP，
+# 擋住時結果會寫在這次執行的摘要裡，改用電腦跑 yt_learn/run_on_pc.bat，或把逐字稿貼成檔案用 `python -m yt_learn import` 匯入）。
+#
+# 觸發方式：
+#   - push：改了 yt_learn/sources.txt（要學的影片清單）或這個檔案，而且分支是 claude/** → 抓清單裡還沒有逐字稿的影片
+#   - workflow_dispatch：手動執行，可以直接貼額外的連結
+# 安全設計：只動 yt_learn/data；絕不推預設分支（main）；不需要任何 Secret；連結一律先驗成 11 碼影片 ID 才會用到；
+# 用 GITHUB_TOKEN 推的 commit 不會再觸發 workflow，所以不會自己循環。
+# 這個檔案只存在開發分支，沒有排程，不會自己定時跑；也沒有併進 main（要上線等使用者說「合併」）。
+name: yt-learn
+
+on:
+  workflow_dispatch:
+    inputs:
+      urls:
+        description: "額外的影片連結或 ID（空白分隔；不填就只抓 sources.txt）"
+        required: false
+        default: ""
+      force:
+        description: "已經有逐字稿也重抓"
+        type: boolean
+        default: false
+  push:
+    branches: ["claude/**"]
+    paths: ["yt_learn/sources.txt", ".github/workflows/yt-learn.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: yt-learn-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -q pytest
+      - run: python -m pytest yt_learn/tests -q
+
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 安裝 yt-dlp 與 youtube-transcript-api
+        run: python -m pip install -q -U yt-dlp youtube-transcript-api
+
+      - name: 抓逐字稿
+        id: fetch
+        env:
+          YT_EXTRA: ${{ inputs.urls }}
+          YT_FORCE: ${{ inputs.force }}
+        run: |
+          ARGS=()
+          if [ -n "$YT_EXTRA" ]; then ARGS+=(--extra "$YT_EXTRA"); fi
+          if [ "$YT_FORCE" = "true" ]; then ARGS+=(--force); fi
+          set +e
+          python -m yt_learn fetch "${ARGS[@]}" 2>&1 | tee "$RUNNER_TEMP/fetch.txt"
+          echo "rc=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: 關鍵字與參數線索探勘
+        run: python -m yt_learn mine
+
+      - name: 寫進這次執行的摘要
+        run: |
+          {
+            echo "## yt-learn 結果"
+            echo '```'
+            cat "$RUNNER_TEMP/fetch.txt"
+            echo '```'
+            python -m yt_learn status
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 推回這個分支（只動 yt_learn/data；絕不推預設分支）
+        run: |
+          BR="$GITHUB_REF_NAME"
+          DEF="${{ github.event.repository.default_branch }}"
+          if [ "$BR" = "$DEF" ]; then echo "這是預設分支，不推資料"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add yt_learn/data
+          if git diff --cached --quiet; then echo "沒有新資料"; exit 0; fi
+          git commit -q -m "yt_learn：新增逐字稿與關鍵字探勘（Actions）"
+          for i in 1 2 3 4; do
+            if git pull -q --rebase origin "$BR" && git push -q origin "HEAD:$BR"; then echo "已推到 $BR"; exit 0; fi
+            sleep $((i * 5))
+          done
+          echo "::error title=推不回去::重試 4 次都失敗"; exit 1
+
+      - name: 全部抓不到時標紅（看摘要知道原因）
+        if: steps.fetch.outputs.rc == '3'
+        run: |
+          echo "::error title=逐字稿抓不到::YouTube 可能擋了 GitHub 的機器。改用電腦跑 yt_learn/run_on_pc.bat，或把逐字稿貼成檔案匯入。"
+          exit 1

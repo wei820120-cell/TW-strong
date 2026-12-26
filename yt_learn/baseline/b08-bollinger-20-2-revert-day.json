@@ -1,0 +1,23 @@
+{
+ "id": "b08-bollinger-20-2-revert-day",
+ "origin": "baseline",
+ "title": "日盤布林通道 20／2 回歸（5 分 K，停損 0.5%）",
+ "claim": "收盤碰到外軌就反向做，回到中軌出場。",
+ "testable": true,
+ "why_not_testable": "",
+ "rule": {
+  "family": "bollinger",
+  "params": {
+   "n": 20,
+   "k": 2.0
+  },
+  "exits": {
+   "stop_pct": 0.5,
+   "bar_min": 5
+  },
+  "session": "day"
+ },
+ "frozen_at": "2026-12-26",
+ "status": "idea",
+ "notes": "基準線：教科書預設參數，不是任何影片的說法；用來知道「隨便一個常見規則」在這段資料的表現，當作影片策略的比較基準。"
+}

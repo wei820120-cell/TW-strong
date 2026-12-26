@@ -1,0 +1,4 @@
+# 要學的 YouTube 影片：一行一個連結或 11 碼影片 ID；「｜」後面可以寫備註；# 開頭是註解。
+# 加進來並推上去（git push），GitHub Actions 的 yt-learn 會自動去抓還沒有逐字稿的影片。
+# 也可以到 GitHub → Actions → yt-learn → Run workflow，直接貼額外的連結。
+https://www.youtube.com/watch?v=7RZ9Ctot5No ｜ 使用者先前給的直播（還不確定內容是不是台指期教學）
