@@ -11,6 +11,8 @@
     donchian：收盤創 N 日新高就進場，跌破 M 日低點（M＝N／2）就出場；可選再加 200 日均線過濾
     ma：收盤在 N 日均線之上持有，之下空手
     tsmom：過去 N 日報酬為正就持有，部位大小＝目標波動度／近期波動度（上限 1 倍，不加槓桿）
+    darvas：箱型突破（Darvas box）：箱頂＝創新高後連續 K 天沒被超過的最高價，箱底＝箱頂確定後連續 K 天沒被跌破的最低價；
+            收盤突破箱頂進場，跌破箱底（再留 0.5% 緩衝）出場；持有中遇到更高的新箱子，停損跟著上移（K＝3，另測 5）
 - 訊號用「當天收盤」判斷，隔天才有部位（不偷看未來）。
 - 驗證：前 60% 的年份選參數（看 Calmar＝年化報酬／最大回落），後 40% 只看樣本外；同時印出整張參數表，看附近的參數是不是差不多。
 - 和買進持有比較。
@@ -108,6 +110,24 @@ def positions(df: pd.DataFrame, kind: str, n: int, ma_filter: bool = False, targ
         pos = pd.Series(pos, index=df.index, dtype=float)
     elif kind == "ma":
         pos = (c > c.rolling(n).mean()).astype(float)
+    elif kind == "darvas":
+        k = n
+        hv, lv, cv = h.values, l.values, c.values
+        pos, cur, top, bot, stop = [], 0, np.nan, np.nan, np.nan
+        for i in range(len(cv)):
+            if i >= k:
+                # 箱頂：最近 k 天的最高價都沒超過 i-k 那天的最高價（它是這一段的新高）；箱底：箱頂之後的最低價
+                if hv[i - k] >= hv[i - k + 1:i + 1].max() and hv[i - k] >= hv[max(0, i - k - 20):i - k + 1].max():
+                    top = hv[i - k]
+                    bot = lv[i - k:i + 1].min()
+                    if cur == 1 and not np.isnan(bot):
+                        stop = max(stop, bot * 0.995) if not np.isnan(stop) else bot * 0.995        # 新箱子：停損上移（只上不下）
+            if cur == 0 and not np.isnan(top) and cv[i] > top and not np.isnan(bot):
+                cur, stop = 1, bot * 0.995
+            elif cur == 1 and not np.isnan(stop) and cv[i] < stop:
+                cur, top, bot, stop = 0, np.nan, np.nan, np.nan
+            pos.append(cur)
+        pos = pd.Series(pos, index=df.index, dtype=float)
     elif kind == "tsmom":
         sig = (c.pct_change(n) > 0).astype(float)
         vol = df["ret"].rolling(20).std() * np.sqrt(252)
@@ -162,7 +182,7 @@ def main(argv=None) -> None:
     bh = df["ret"]
     print("買進持有（全期）：", fmt(metrics(bh)))
     print("買進持有（樣本外）：", fmt(metrics(bh.iloc[cut:])), "\n")
-    grid = [("donchian", n, f) for n in (20, 55, 100) for f in (False, True)] + [("ma", n, False) for n in (50, 100, 200)] + [("tsmom", n, f) for n in (60, 120, 250) for f in (False, True)]
+    grid = [("donchian", n, f) for n in (20, 55, 100) for f in (False, True)] + [("ma", n, False) for n in (50, 100, 200)] + [("tsmom", n, f) for n in (60, 120, 250) for f in (False, True)] + [("darvas", k, f) for k in (3, 5) for f in (False, True)]
     table = []
     for kind, n, f in grid:
         r = run(df, positions(df, kind, n, f))
