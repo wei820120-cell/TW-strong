@@ -45,7 +45,7 @@ def read_taifex_csv(paths: list[str]) -> pd.DataFrame:
     df.columns = [str(c).strip() for c in df.columns]
     df = df[df["契約"].astype(str).str.strip() == "TX"]
     if "交易時段" in df.columns:
-        df = df[df["交易時段"].astype(str).str.contains("一般")]
+        df = df[df["交易時段"].fillna("一般").astype(str).str.contains("一般")]       # 舊年份沒有這欄（合併後是空值）＝只有一般時段
     df = df[~df["到期月份(週別)"].astype(str).str.contains("/")]          # 去掉價差單
     df = df[~df["到期月份(週別)"].astype(str).str.contains("W")]          # 去掉週選
     for c in ("開盤價", "最高價", "最低價", "收盤價"):
