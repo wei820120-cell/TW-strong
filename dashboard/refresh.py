@@ -9,7 +9,7 @@
 發布（Artifact）要由 Claude 做；這支腳本不發布，也不動任何 repo 的分支。
 
 結束碼：0＝有檔案可以發布（OK 或 PARTIAL）；2＝抓不到資料（Market- fetch 失敗或複本不存在）；3＝整理後沒有一份可用的檔案。
-用法：python3 dashboard/refresh.py [--mkt-repo /home/user/-] [--tw-repo REPO] [--no-fetch] [--anchor YYYY-MM-DD] [--now 'YYYY-MM-DD HH:MM']
+用法：python3 dashboard/refresh.py [--mkt-repo /home/user/market-] [--tw-repo REPO] [--no-fetch] [--anchor YYYY-MM-DD] [--now 'YYYY-MM-DD HH:MM']
 """
 import argparse
 import io
@@ -25,7 +25,18 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TPE = timezone(timedelta(hours=8))
-MKT_DEFAULT = os.environ.get("DASH_MKT_REPO", "/home/user/-")          # Market- 的本機複本（研究組每回合都在用）
+def _default_mkt_repo():
+    """Market- 的本機複本：環境變數 DASH_MKT_REPO 優先；沒設就找 add_repo 慣用的 /home/user/market-（新容器），再找舊的 /home/user/-。"""
+    env = os.environ.get("DASH_MKT_REPO")
+    if env:
+        return env
+    for p in ("/home/user/market-", "/home/user/-"):
+        if os.path.isdir(os.path.join(p, ".git")):
+            return p
+    return "/home/user/market-"
+
+
+MKT_DEFAULT = _default_mkt_repo()                                       # Market- 的本機複本
 TW_DATA_BRANCH = "claude/cool-hamilton-caqjaw"                          # 台海期權資料分支（history/ticks）
 MKT_PATHS = ["state/futures_ticks", "state/futures_log.json", "state/market_stress.json", "state/trade", "state/cards_sent.json",
              "reports", "research/index.json", "research/data"]
@@ -93,7 +104,7 @@ def snapshot(repo, ref, paths, dest):
 
 def main():
     ap = argparse.ArgumentParser(description="台股情報中心每日更新（唯讀）")
-    ap.add_argument("--mkt-repo", default=MKT_DEFAULT, help="Market- 的本機複本路徑（預設 /home/user/-）")
+    ap.add_argument("--mkt-repo", default=MKT_DEFAULT, help="Market- 的本機複本路徑（預設：環境變數 DASH_MKT_REPO，或 /home/user/market-、/home/user/-）")
     ap.add_argument("--tw-repo", default=str(HERE.parent), help="TW-strong 的本機複本路徑（預設＝這個檔案所在的 repo）")
     ap.add_argument("--no-fetch", action="store_true", help="不 fetch，直接用本機已有的 origin/main（測試用）")
     ap.add_argument("--anchor", help="日期窗最後一天 YYYY-MM-DD（測試用；預設台北今天）")

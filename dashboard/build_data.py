@@ -199,11 +199,18 @@ def build_futures():
 
 
 def build_ledger():
-    """微台計畫帳（模擬）：每場損益與累計（累計從系統開始記帳起算，窗外的場次只是不顯示）。"""
+    """微台計畫帳（模擬）：每場損益與累計（累計從系統開始記帳起算，窗外的場次只是不顯示）。
+
+    只算日盤（session == "day"，含補錄）：跟 Market- 自己的月結／年度績效表同一個口徑。
+    系統從 2026-12-24 起日盤、夜盤（夜盤策略N1）、A1 一口版（影子，session == "day1"）各自獨立記帳、累計不加總
+    （futures_log.py 的 STRAT 註解），這張卡片不能把三本帳加在一起；夜盤與影子帳的報價／訊號仍照舊顯示在期貨頁。
+    """
     rows = []
     cum = 0.0
     cut = FUT_CUTOFF.isoformat()
     for x in load_log():
+        if x.get("session") != "day":
+            continue
         s = x.get("summary") or {}
         twd = s.get("twd")
         if isinstance(twd, (int, float)):

@@ -17,14 +17,15 @@
 
 排程（台北每天晚上）叫 Claude 做三件事：
 
-1. `python3 dashboard/refresh.py`：只做唯讀的 `git fetch`（Market- `main`、TW-strong 資料分支 `claude/cool-hamilton-caqjaw`），不推任何 repo、不連別的網站、不推播。
+1. `python3 dashboard/refresh.py`（Market- 複本預設找 `/home/user/market-`，其次 `/home/user/-`，也可用 `DASH_MKT_REPO` 或 `--mkt-repo` 指定）：只做唯讀的 `git fetch`（Market- `main`、TW-strong 資料分支 `claude/cool-hamilton-caqjaw`），不推任何 repo、不連別的網站、不推播。
 2. 看輸出：`REFRESH OK`／`PARTIAL` 才發布；`FAILED` 就不發布（頁面維持上一次的內容）。
-3. 用 Artifact 工具把 `index.html` 與 `data/*.json` 發布到同一個網址（`PUBLISH_*` 那幾行就是參數；`PARTIAL` 時只傳通過檢查的檔案，沒傳的沿用舊檔）。
+3. 用 Artifact 工具把 `index.html` 與 `data/*.json` 發布到同一個網址（`PUBLISH_*` 那幾行就是參數；`PARTIAL` 時只傳通過檢查的檔案，沒傳的沿用舊檔）。容器重啟後舊的 `Artifact` 工具換成 `mcp__claude-artifacts__*`：先 `get_artifact` 取 `slug`／`base_version`，`list_files` 看現有檔案，再用 `publish_files` 傳 `data/*.json`；`index.html` 有改動時用 `edit_version`（線上那份是標準外框＋本檔＋換行＋`</body></html>`，用 `edit_version` 改最不會蓋掉別人的修改）。
 
 ## 資料窗
 
 - 研究／選股／新聞／進出場卡片：近 30 天
 - 期貨 K 棒與微台計畫帳：近 90 天
+- 微台計畫帳累計卡片**只算日盤**（`session == "day"`，含補錄），跟 Market- 自己的日盤月結／年度績效表同一個口徑（41 場、+103,260 元、最大回落 −28,950 元，2026-12-30 核對過）。夜盤（夜盤策略N1）與 A1 一口版（影子，`day1`）是各自獨立的帳，系統從 2026-12-24 起就不加總，卡片也不能把它們加進來
 - 加權指數：近 90 天，只有每日收盤＋均線＋成交金額（系統沒有盤中資料）
 - 日期一律用台北今天往回算；來源檔名不寫死年份
 - 研究組頁的日期＝題材「第一次研究」的那天：取研究庫 `.md` 檔名開頭日期的最小值（題材被更新時會多一份新日期的檔、`index.json` 的日期會跳到更新那天，不能直接拿來用；檔名清單由 `refresh.py` 存成 `_snap/mkt/research/_files.txt`）

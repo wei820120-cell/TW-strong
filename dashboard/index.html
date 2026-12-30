@@ -572,11 +572,11 @@ async function pageFutures(root) {
     const rows = ledger.filter(r => r.twd != null);
     const total = rows.reduce((a, r) => a + r.twd, 0), win = rows.filter(r => r.twd > 0).length, lose = rows.filter(r => r.twd < 0).length;
     let peak = 0, mdd = 0, cum = 0; rows.forEach(r => { cum += r.twd; peak = Math.max(peak, cum); mdd = Math.min(mdd, cum - peak); });
-    box.append(el('h2', null, '微台計畫帳累計', el('small', null, '每口微台 10 元／點，已扣手續費與期交稅；規則中途改過，段落間不能直接比較')));
+    box.append(el('h2', null, '微台計畫帳累計', el('small', null, '每口微台 10 元／點，已扣手續費與期交稅；只算日盤（夜盤、一口版影子是各自獨立的帳，不加進來）；規則中途改過，段落間不能直接比較')));
     box.append(el('div', { class: 'kpis' },
       el('div', { class: 'kpi' }, el('div', { class: 'l' }, '累計損益'), el('div', { class: 'v ' + dirc(total) }, `${sfmt(total)} 元`)),
-      el('div', { class: 'kpi' }, el('div', { class: 'l' }, '有結果的場次'), el('div', { class: 'v' }, `${rows.length} 場`), el('div', { class: 's' }, `賺 ${win}／賠 ${lose}`)),
-      el('div', { class: 'kpi' }, el('div', { class: 'l' }, '勝率'), el('div', { class: 'v' }, rows.length ? fmt(win / rows.length * 100, 0) + '%' : '—')),
+      el('div', { class: 'kpi' }, el('div', { class: 'l' }, '有結果的場次'), el('div', { class: 'v' }, `${rows.length} 場`), el('div', { class: 's' }, `賺 ${win}／賠 ${lose}${rows.length > win + lose ? `／平 ${rows.length - win - lose}` : ''}`)),
+      el('div', { class: 'kpi' }, el('div', { class: 'l' }, '勝率'), el('div', { class: 'v' }, win + lose ? fmt(win / (win + lose) * 100, 0) + '%' : '—')),
       el('div', { class: 'kpi' }, el('div', { class: 'l' }, '最大回落'), el('div', { class: 'v dn' }, `${sfmt(mdd)} 元`), el('div', { class: 's' }, '由累計曲線算出'))));
     const host = el('div', { class: 'chartbox', style: 'margin-top:12px' }), ro = el('div', { class: 'readout' });
     box.append(ro, host);
