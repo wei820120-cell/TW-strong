@@ -833,7 +833,9 @@ async function pagePicks(root) {
     const rows = sortRows(rec.picks);
     count.textContent = `${rows.length} 檔，報告 ${rec.gen || ''} 產生`;
     body.replaceChildren(rows.length ? table([
-      { h: '標的', v: nm, sticky: true, sortBy: 'c' }, { h: '漲跌%', cls: 'num', v: r => pctCell(r.chg), sortBy: 'chg' }, { h: '量比', cls: 'num', v: r => fmt(r.vr, 1), sortBy: 'vr' }, { h: '法人(億)', cls: 'num', v: r => r.inst == null ? '' : el('span', { class: dirc(r.inst) }, sfmt(r.inst, 1)), sortBy: 'inst' },
+      { h: '標的', v: nm, sticky: true, sortBy: 'c' }, { h: '漲跌%', cls: 'num', v: r => pctCell(r.chg), sortBy: 'chg' }, { h: '量比', cls: 'num', v: r => fmt(r.vr, 1), sortBy: 'vr' },
+      { h: '成交量(張)', cls: 'num', v: r => fmt(r.vol), sortBy: 'vol' }, { h: '成交(億)', cls: 'num', v: r => fmt(r.amt, 1), sortBy: 'amt' },
+      { h: '法人(億)', cls: 'num', v: r => r.inst == null ? '' : el('span', { class: dirc(r.inst) }, sfmt(r.inst, 1)), sortBy: 'inst' },
       { h: '分數', cls: 'num', v: r => el('span', null, el('span', { class: 'bar', style: `width:${Math.min(60, (r.sc || 0) * 2.4)}px` }), fmt(r.sc, 1)), sortBy: 'sc' }, { h: '近5日%', cls: 'num', v: r => pctCell(r.r5, 1), sortBy: 'r5' },
       { h: '股票期貨', v: r => r.fut && r.fut !== '無' ? chip(r.fut, 'acc') : el('span', { class: 'muted' }, '無') }, { h: '理由', cls: 'wrap', v: r => clampCell(r.why) }, { h: '族群／題材', cls: 'wrap', v: r => clampCell((r.grp || '').replace(/研究:/g, '')) },
       { h: '新聞', cls: 'wrap', v: r => clampCell(r.news) }, { h: '警示', v: r => r.warn ? chip(r.warn, 'warn') : '' }], rows, { sort: S.sort, desc: S.desc, onSort: sorter }) : el('div', { class: 'empty' }, '這一天沒有強勢標的'));
@@ -864,7 +866,7 @@ async function pagePicks(root) {
     if (S.view === 'picks') renderPicks(rec); else if (S.view === 'contra') renderContra(rec); else renderMulti();
   }
   card.append(el('div', { class: 'row' }, viewSeg, prev, daySel, next, count),
-    el('p', { class: 'hint' }, '分數＝量比、法人買超、新聞題材、漲價、族群資金流入加總（當天下跌打五折）。點欄位名稱可排序。資料來自每日盤後報告，保留近 30 天。'), body);
+    el('p', { class: 'hint' }, '分數＝量比、法人買超、新聞題材、漲價、族群資金流入加總（當天下跌打五折）。點欄位名稱可排序。資料來自每日盤後報告，保留近 30 天。成交量(張)、成交(億)＝官方盤後行情，新格式的報告才有，舊日期顯示「—」。'), body);
   root.replaceChildren(card);
   render();
 }

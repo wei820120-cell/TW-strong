@@ -268,10 +268,11 @@ def clean(s, n=None):
 
 
 PICK_MAP = {"代號": "c", "名稱": "n", "漲跌%": "chg", "量比": "vr", "法人(億)": "inst", "族群": "grp", "漲價": "px", "股票期貨": "fut", "分數": "sc",
-            "理由": "why", "新聞": "news", "近5日%": "r5", "警示": "warn"}
+            "理由": "why", "新聞": "news", "近5日%": "r5", "警示": "warn",
+            "成交量(張)": "vol", "成交(億)": "amt"}       # 後兩欄是 2026-12-30 起報告才有（舊報告沒有這兩欄 → 該列沒有 vol／amt，頁面顯示「—」）
 CONTRA_MAP = {"代號": "c", "名稱": "n", "漲跌%": "chg", "相對大盤(pp)": "rel", "前日漲跌%": "pchg", "量比": "vr", "成交(億)": "amt", "法人(億)": "inst",
               "月營收年增%": "yoy", "類型": "typ", "備註": "note", "族群": "grp"}
-NUMKEYS = {"chg", "vr", "inst", "sc", "r5", "rel", "pchg", "amt", "yoy"}
+NUMKEYS = {"chg", "vr", "inst", "sc", "r5", "rel", "pchg", "amt", "yoy", "vol"}
 
 
 def rows_to_dicts(hdr, rows, mapping):
