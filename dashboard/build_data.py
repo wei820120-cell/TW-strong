@@ -24,6 +24,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TPE = timezone(timedelta(hours=8))                 # 台北沒有日光節約時間，固定 +8
 SNAP_MKT = os.path.join(HERE, "_snap", "mkt")
 SNAP_TW = os.path.join(HERE, "_snap", "tw")
+SNAP_VOL = None         # 成交量補數字的來源目錄（volume_fetch.py 存的 <日期>.json；沒給就不補）
+VOL_STAT = {}           # 日期 → [選股表有成交量的檔數, 總檔數]（main 印出、寫進 meta）
 OUT = os.path.join(HERE, "data")
 
 WINDOW_DAYS = 30        # 研究／選股／新聞／加權指數／進出場卡片保留近 30 天
@@ -39,11 +41,12 @@ def warn(msg):
     print("WARN:", msg, file=sys.stderr)
 
 
-def setup(mkt=None, tw=None, out=None, anchor=None):
+def setup(mkt=None, tw=None, out=None, anchor=None, vol=None):
     """設定來源／輸出目錄與日期窗（anchor 預設＝台北今天）。"""
-    global SNAP_MKT, SNAP_TW, OUT, ANCHOR, CUTOFF, FUT_CUTOFF
+    global SNAP_MKT, SNAP_TW, SNAP_VOL, OUT, ANCHOR, CUTOFF, FUT_CUTOFF
     SNAP_MKT = mkt or SNAP_MKT
     SNAP_TW = tw or SNAP_TW
+    SNAP_VOL = vol or SNAP_VOL
     OUT = out or OUT
     ANCHOR = anchor or datetime.now(TPE).date()
     CUTOFF = ANCHOR - timedelta(days=WINDOW_DAYS - 1)
@@ -296,8 +299,43 @@ def rows_to_dicts(hdr, rows, mapping):
     return out
 
 
+def load_volfill():
+    """volume_fetch.py 存的 <日期>.json → {日期: {代號: [張, 億]}}（目錄裡有幾個讀幾個；壞檔略過；沒給目錄就是空的）。"""
+    out = {}
+    if not SNAP_VOL or not os.path.isdir(SNAP_VOL):
+        return out
+    for f in sorted(glob.glob(os.path.join(SNAP_VOL, "**", "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].json"), recursive=True)):
+        try:
+            obj = json.load(open(f, encoding="utf-8"))
+            ds = obj.get("date") or os.path.basename(f)[:-5]
+            date.fromisoformat(ds)
+            rows = obj["rows"]
+            if not isinstance(rows, dict):
+                raise ValueError("rows 不是物件")
+            out.setdefault(ds, {}).update(rows)
+        except Exception as e:
+            warn(f"成交量檔略過 {os.path.basename(f)}：{type(e).__name__}: {e}")
+    return out
+
+
+def fill_volume(picks_rows, dstr, volfill):
+    """選股表那一天的每一列：報告自己有「成交量(張)」就用報告的；沒有就用 volume_fetch.py 抓的官方盤後行情補（同日期、同代號才補）。
+    成交(億)同理，各自只補空的。回傳這一天有成交量的檔數。"""
+    day = volfill.get(dstr) or {}
+    for r in picks_rows:
+        hit = day.get(r.get("c"))
+        if not hit or not isinstance(hit, (list, tuple)) or len(hit) < 2:
+            continue
+        if "vol" not in r and hit[0] is not None:
+            r["vol"] = hit[0]
+        if "amt" not in r and hit[1] is not None:
+            r["amt"] = hit[1]
+    return sum(1 for r in picks_rows if "vol" in r)
+
+
 def build_reports():
     picks, news, taiex = [], [], []
+    volfill = load_volfill()
 
     def one(f):
         dstr = os.path.basename(f)[:-3]
@@ -361,6 +399,7 @@ def build_reports():
             rs = reasons.get(r["c"])
             if rs:
                 r["why"] = rs
+        VOL_STAT[dstr] = [fill_volume(pk, dstr, volfill), len(pk)]
         picks.append({"d": dstr, "gen": gen.group(1) if gen else "", "picks": pk, "contra": contra})
 
     for f in sorted(glob.glob(os.path.join(SNAP_MKT, REPORT_GLOB))):     # 檔名 YYYY-MM-DD.md；latest.md 不吃
@@ -501,9 +540,10 @@ def main(argv=None):
     ap.add_argument("--anchor", help="日期窗的最後一天 YYYY-MM-DD；預設＝台北今天")
     ap.add_argument("--now", help="'YYYY-MM-DD HH:MM'（台北）；預設＝現在；只用來印在頁面上")
     ap.add_argument("--src", help="來源說明（JSON 物件；refresh.py 會傳各 repo 的 commit）")
+    ap.add_argument("--vol", help="成交量補數字的來源目錄（volume_fetch.py 存的 <日期>.json；報告自己沒帶成交量欄的日子才用它補）")
     a = ap.parse_args(argv)
     now = datetime.strptime(a.now, "%Y-%m-%d %H:%M") if a.now else datetime.now(TPE).replace(tzinfo=None, second=0, microsecond=0)
-    setup(a.mkt, a.tw, a.out, date.fromisoformat(a.anchor) if a.anchor else now.date())
+    setup(a.mkt, a.tw, a.out, date.fromisoformat(a.anchor) if a.anchor else now.date(), a.vol)
     src = json.loads(a.src) if a.src else {}
 
     written, counts, latest = [], {}, {}
@@ -558,9 +598,11 @@ def main(argv=None):
         put("trade.json", trd, lines=False)
         counts["trade_cards"] = len(trd.get("cards", []))
 
+    # 選股表有成交量的檔數（最近 5 個有報告的日子；refresh.py 印在 NOTE 裡）
+    vol_stat = {d: VOL_STAT[d] for d in sorted(VOL_STAT)[-5:]}
     meta = {
         "built": now.strftime("%Y-%m-%d %H:%M"), "anchor": ANCHOR.isoformat(), "cutoff": CUTOFF.isoformat(), "fut_cutoff": FUT_CUTOFF.isoformat(),
-        "counts": counts, "latest": latest, "files": written + ["meta.json"], "failed": FAILED, "warn": WARNINGS[:30], "src": src,
+        "counts": counts, "latest": latest, "files": written + ["meta.json"], "failed": FAILED, "warn": WARNINGS[:30], "src": src, "vol": vol_stat,
     }
     jdump(os.path.join(OUT, "meta.json"), meta)
     for fn in meta["files"]:

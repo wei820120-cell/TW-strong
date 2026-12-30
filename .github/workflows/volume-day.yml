@@ -1,0 +1,58 @@
+# 台股情報中心「選股組」的成交量：在 GitHub 上抓證交所（上市）與櫃買中心（上櫃）最近一個交易日的全部個股成交股數與成交金額，
+# 存進 dashboard/volume/<日期>.json、推回「同一個分支」（雲端工作階段連不到這兩個網站，所以借 Actions 去抓）。
+#
+# 誰會觸發它：dashboard/refresh.py（每天 19:23 的「台股情報中心每日更新」）會先 workflow_dispatch 觸發一次、等它跑完再往下整理資料。
+# 不需要任何 Secret，不推播，不動 main、不動 Market-，也沒有排程（排程要放在預設分支才會跑；這裡刻意不放）。
+# 腳本是 dashboard/volume_fetch.py（只用標準函式庫）。同一天重複跑沒有變動就不會有 commit。
+#
+# 兩種跑法：
+#   - workflow_dispatch：正式跑，有新資料就推回這個分支。
+#   - push（只有改這個檔案或 volume_fetch.py、而且在開發分支時）：和正式跑一樣會抓、會存、會推；
+#     因為只有「改程式」才會觸發，平常推研究檔不會觸發它。
+name: volume-day
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/funny-goodall-fft1u6]
+    paths:
+      - ".github/workflows/volume-day.yml"
+      - "dashboard/volume_fetch.py"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: volume-day
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 抓證交所／櫃買的最近一個交易日行情
+        run: python3 dashboard/volume_fetch.py --out dashboard/volume
+
+      - name: 有新資料就推回這個分支
+        run: |
+          git add dashboard/volume
+          if git diff --cached --quiet; then
+            echo "成交量檔沒有變動，不推"
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "成交量資料 $(TZ=Asia/Taipei date +%F)（volume-day）"
+          for i in 1 2 3 4; do
+            if git pull --rebase -q origin "${GITHUB_REF_NAME}" && git push -q origin "HEAD:${GITHUB_REF_NAME}"; then
+              echo "已推回 ${GITHUB_REF_NAME}"
+              exit 0
+            fi
+            sleep $((i * 5))
+          done
+          echo "推回失敗"
+          exit 1

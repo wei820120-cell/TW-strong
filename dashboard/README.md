@@ -10,14 +10,18 @@
 | `index.html` | 頁面本體（Artifact 用的 HTML 片段，沒有 `<html>`／`<body>`；`fetch('data/xxx.json')` 讀資料） |
 | `build_data.py` | 把 Market- main 與台海期權資料分支的存檔整理成 `data/*.json`（唯讀；各組資料各自失敗，不互相拖累） |
 | `refresh.py` | 每日更新入口：fetch → 攤快照 → `build_data.py` → 自我檢查 → 印出要發布的檔案 |
+| `volume_fetch.py` | 抓證交所／櫃買最近一個交易日的全部個股成交股數、成交金額 → `volume/<日期>.json`（只用標準函式庫；由 GitHub Actions 跑，雲端工作階段連不到那兩個網站） |
+| `volume/` | `volume_fetch.py` 的輸出：`{"date":…, "rows": {代號: [張, 億]}}`；進版控、保留最新 60 個日期，由 workflow 推回開發分支 |
+| `../.github/workflows/volume-day.yml` | 在 GitHub 上跑 `volume_fetch.py`：`workflow_dispatch`（`refresh.py` 觸發）＋只有改 workflow／腳本時的 push；**沒有排程**（排程要放在預設分支才會跑，這裡刻意不放）；不需要 Secret、不推播 |
 | `dev/make_test.py`、`dev/t1–t4.js` | 本機測試：把 `index.html` 包成完整網頁；Playwright 煙霧測試 |
+| `dev/test_volume_fetch.py`、`dev/test_volume_fill.py` | 成交量的單元測試（不連網、不碰 GitHub）：`python3 dashboard/dev/test_volume_fetch.py`、`python3 dashboard/dev/test_volume_fill.py` |
 | `data/`、`_snap/`、`test.html` | 產生物（不進版控） |
 
 ## 每日更新
 
 排程（台北每天晚上）叫 Claude 做三件事：
 
-1. `python3 dashboard/refresh.py`（Market- 複本預設找 `/home/user/market-`，其次 `/home/user/-`，也可用 `DASH_MKT_REPO` 或 `--mkt-repo` 指定）：只做唯讀的 `git fetch`（Market- `main`、TW-strong 資料分支 `claude/cool-hamilton-caqjaw`），不推任何 repo、不連別的網站、不推播。
+1. `python3 dashboard/refresh.py`（Market- 複本預設找 `/home/user/market-`，其次 `/home/user/-`，也可用 `DASH_MKT_REPO` 或 `--mkt-repo` 指定）：只做唯讀的 `git fetch`（Market- `main`、TW-strong 資料分支 `claude/cool-hamilton-caqjaw`），不推任何 repo、不連別的網站、不推播。唯一的例外是成交量：TW-strong 開發分支上有 `volume-day` workflow 的話，會用 `gh api` 觸發它一次（它在 GitHub 上抓成交量、推回同一個分支），等它跑完再 fetch；沒有 workflow、`gh` 不能用、觸發失敗、逾時都只是一則 NOTE，不擋更新（`--no-volume-fill` 可關掉）。
 2. 看輸出：`REFRESH OK`／`PARTIAL` 才發布；`FAILED` 就不發布（頁面維持上一次的內容）。
 3. 用 Artifact 工具把 `index.html` 與 `data/*.json` 發布到同一個網址（`PUBLISH_*` 那幾行就是參數；`PARTIAL` 時只傳通過檢查的檔案，沒傳的沿用舊檔）。容器重啟後舊的 `Artifact` 工具換成 `mcp__claude-artifacts__*`：先 `get_artifact` 取 `slug`／`base_version`，`list_files` 看現有檔案，再用 `publish_files` 傳 `data/*.json`；`index.html` 有改動時用 `edit_version`（線上那份是標準外框＋本檔＋換行＋`</body></html>`，用 `edit_version` 改最不會蓋掉別人的修改）。
 
@@ -27,7 +31,7 @@
 - 期貨 K 棒與微台計畫帳：近 90 天
 - 微台計畫帳累計卡片**只算日盤**（`session == "day"`，含補錄），跟 Market- 自己的日盤月結／年度績效表同一個口徑（41 場、+103,260 元、最大回落 −28,950 元，2026-12-30 核對過）。夜盤（夜盤策略N1）與 A1 一口版（影子，`day1`）是各自獨立的帳，系統從 2026-12-24 起就不加總，卡片也不能把它們加進來
 - 期貨 K 棒／折線圖疊 5MA、20MA（使用者 2026-12-30 要求）：＝最近 5、20 根 K 棒收盤價的簡單平均；日K 是 5、20 個交易日（頭 19 天沒有 20MA）；盤中 1／5／15／30／60 分圖會接續前一個交易日、同盤別、同週期的 K 棒往前補，所以開盤第一根就有值，補不到的（例如夜盤只有少數幾天有資料）要湊滿根數才開始畫。滑過去的數字列與表格檢視都有這兩欄；顏色變數 `--ma5`／`--ma20`（淺色、深色各一組）
-- 選股組「今日強勢標的」表的「成交量(張)」「成交(億)」（使用者 2026-12-30 要求加當日成交量）：讀盤後報告第 0 節表格最後面同名的兩欄（Market- 產生器 `analysis/picks.py` 的 `add_volume_columns`，來源是官方盤後行情；對應 `build_data.py` 的 `PICK_MAP`：`成交量(張)`→`vol`、`成交(億)`→`amt`）。**舊報告沒有這兩欄**，那幾天顯示「—」，不補、不估（報告其他段落只有少數檔有成交金額，湊起來會讓同一欄時有時無）。欄位可點欄名排序，缺值排最後
+- 選股組「今日強勢標的」表的「成交量(張)」「成交(億)」（使用者 2026-12-30 要求加當日成交量）：兩個來源，**報告優先、抓到的檔只補空的**。① 盤後報告第 0 節表格最後面同名的兩欄（Market- 產生器 `analysis/picks.py` 的 `add_volume_columns`；在 Market- 開發分支、還沒合併，合併後的報告才有；對應 `build_data.py` 的 `PICK_MAP`：`成交量(張)`→`vol`、`成交(億)`→`amt`）。② `volume/<日期>.json`（`volume_fetch.py` 在 GitHub 上抓的證交所／櫃買官方盤後行情，和盤後報告同一份來源；`build_data.py --vol` 同日期、同代號才補）。兩邊都沒有的列顯示「—」，不估、不湊（報告其他段落只有少數檔有成交金額，湊起來會讓同一欄時有時無）。`volume_fetch.py` 只抓「最近一個交易日」，所以有數字的日子從第一次跑的那天算起，更早的日期目前沒有補（要補得另外寫，改用有日期參數的歷史行情端點）。單位：張＝成交股數÷1000 四捨五入、億＝成交金額÷1e8 取 2 位。欄位可點欄名排序，缺值排最後。`meta.json` 的 `vol` 記最近 5 個有報告的日子「有成交量的檔數／總檔數」，`refresh.py` 印成 NOTE
 - 加權指數：近 90 天，只有每日收盤＋均線＋成交金額（系統沒有盤中資料）
 - 日期一律用台北今天往回算；來源檔名不寫死年份
 - 研究組頁的日期＝題材「第一次研究」的那天：取研究庫 `.md` 檔名開頭日期的最小值（題材被更新時會多一份新日期的檔、`index.json` 的日期會跳到更新那天，不能直接拿來用；檔名清單由 `refresh.py` 存成 `_snap/mkt/research/_files.txt`）

@@ -2,8 +2,11 @@
 """台股情報中心：每日更新用（唯讀）。
 
 做的事：
-  1. 抓最新資料：git fetch Market- main 與 TW-strong 台海期權資料分支（只 fetch；不推任何東西、不連別的網站）
-  2. 用 git archive 把需要的檔案攤成快照（dashboard/_snap/）
+  1. 抓最新資料：git fetch Market- main 與 TW-strong 台海期權資料分支（只 fetch；不推任何東西、不連別的網站）。
+     唯一的例外是成交量：TW-strong 開發分支上有 volume-day workflow 的話，會用 gh api 觸發它一次（它在 GitHub 上抓證交所／櫃買的
+     最近一個交易日行情、存進 dashboard/volume/ 並推回同一個分支——雲端這邊自己連不到那兩個網站），等它跑完再 fetch。
+     沒有 workflow、gh 不能用、觸發失敗、逾時都只是一則 NOTE，不擋更新（選股表的成交量欄顯示「—」）。--no-volume-fill 可關掉。
+  2. 用 git archive 把需要的檔案攤成快照（dashboard/_snap/；成交量檔在 _snap/vol/）
   3. 呼叫 build_data.py 整理成 dashboard/data/*.json
   4. 自我檢查（每組資料的筆數、最新日期）；通過的檔案列在最後的 PUBLISH 區塊
 發布（Artifact）要由 Claude 做；這支腳本不發布，也不動任何 repo 的分支。
@@ -15,6 +18,7 @@ import argparse
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -41,6 +45,9 @@ TW_DATA_BRANCH = "claude/cool-hamilton-caqjaw"                          # 台海
 MKT_PATHS = ["state/futures_ticks", "state/futures_log.json", "state/market_stress.json", "state/trade", "state/cards_sent.json",
              "reports", "research/index.json", "research/data"]
 TW_PATHS = ["history/ticks"]
+VOL_BRANCH = "claude/funny-goodall-fft1u6"                              # 成交量檔所在的 TW-strong 開發分支（volume-day workflow 推回的就是這個分支）
+VOL_WORKFLOW = ".github/workflows/volume-day.yml"
+VOL_PATHS = ["dashboard/volume"]
 # 各檔案的最低筆數（低於就當成整理失敗、不發布，頁面沿用上一次的舊檔）
 MIN_ROWS = {"futures.json": 10, "ledger.json": 5, "picks.json": 5, "news.json": 50, "taiex.json": 3, "research.json": 20}
 GROUP_FILES = {"futures": ["futures.json"], "ledger": ["ledger.json"], "reports": ["picks.json", "news.json", "taiex.json"],
@@ -91,6 +98,8 @@ def snapshot(repo, ref, paths, dest):
     ls = run(["git", "-c", "core.quotepath=false", "ls-tree", "--name-only", ref, "--", *paths], repo)
     present = [p for p in ls.stdout.split("\n") if p]
     missing = [p for p in paths if p not in present]
+    if not present:                 # 一個路徑都沒有：不能呼叫 git archive（沒給路徑會把整個 repo 都打包）
+        return missing
     p = run(["git", "archive", "--format=tar", ref, "--", *present], repo, binary=True)
     if p.returncode != 0:
         raise RuntimeError("git archive 失敗：" + p.stderr.decode("utf-8", "replace")[:300])
@@ -102,11 +111,61 @@ def snapshot(repo, ref, paths, dest):
     return missing
 
 
+def repo_slug(repo):
+    """git remote origin 的網址 → 'owner/name'（認不出來就回 None）。"""
+    url = (run(["git", "remote", "get-url", "origin"], repo).stdout or "").strip()
+    m = re.search(r"github\.com[:/]+([^/]+)/([^/]+?)(?:\.git)?/?$", url)
+    return f"{m.group(1)}/{m.group(2)}" if m else None
+
+
+def has_volume_workflow(repo, ref):
+    """ref 上有沒有 volume-day workflow（還沒推上去就整段略過，行為和以前完全一樣）。"""
+    ls = run(["git", "ls-tree", "--name-only", ref, "--", VOL_WORKFLOW], repo)
+    return VOL_WORKFLOW in ls.stdout.split("\n")
+
+
+def kick_volume_fill(slug, wait=300):
+    """觸發 volume-day workflow（在 GitHub 上抓證交所／櫃買最近一個交易日的成交量、推回開發分支），等它跑完。
+    回傳 (成功?, 訊息)。任何失敗都只是一則訊息，不擋更新（選股表那幾欄顯示「—」）。"""
+    gh = shutil.which("gh")
+    if not gh:
+        return False, "找不到 gh，沒觸發"
+    t0 = datetime.now(timezone.utc) - timedelta(seconds=60)
+    wf = f"repos/{slug}/actions/workflows/volume-day.yml"
+    try:
+        p = run([gh, "api", "-X", "POST", f"{wf}/dispatches", "-f", f"ref={VOL_BRANCH}"], HERE, timeout=60)
+    except Exception as e:
+        return False, f"觸發失敗：{type(e).__name__}"
+    if p.returncode != 0:
+        return False, "觸發失敗：" + ((p.stderr or p.stdout or "").strip()[:160] or f"gh 結束碼 {p.returncode}")
+    deadline, last = time.time() + wait, None
+    while time.time() < deadline:
+        time.sleep(10)
+        try:
+            q = run([gh, "api", f"{wf}/runs?event=workflow_dispatch&branch={VOL_BRANCH}&per_page=5", "--jq",
+                     '.workflow_runs[] | [.id,.created_at,.status,.conclusion] | @tsv'], HERE, timeout=60)
+        except Exception:
+            continue
+        for line in (q.stdout or "").splitlines():
+            rid, created, status, concl = (line.split("\t") + ["", "", "", ""])[:4]
+            try:
+                ts = datetime.fromisoformat(created.replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            if ts >= t0:                   # 這次觸發的那一筆（最新的、在觸發之後建立的）
+                last = rid
+                if status == "completed":
+                    return concl == "success", f"run {rid} 結束：{concl}"
+                break
+    return False, f"等了 {wait} 秒還沒跑完（run {last}）"
+
+
 def main():
-    ap = argparse.ArgumentParser(description="台股情報中心每日更新（唯讀）")
+    ap = argparse.ArgumentParser(description="台股情報中心每日更新（唯讀；唯一例外見 kick_volume_fill）")
     ap.add_argument("--mkt-repo", default=MKT_DEFAULT, help="Market- 的本機複本路徑（預設：環境變數 DASH_MKT_REPO，或 /home/user/market-、/home/user/-）")
     ap.add_argument("--tw-repo", default=str(HERE.parent), help="TW-strong 的本機複本路徑（預設＝這個檔案所在的 repo）")
-    ap.add_argument("--no-fetch", action="store_true", help="不 fetch，直接用本機已有的 origin/main（測試用）")
+    ap.add_argument("--no-fetch", action="store_true", help="不 fetch，直接用本機已有的 origin/main（測試用；也不觸發成交量抓取）")
+    ap.add_argument("--no-volume-fill", action="store_true", help="不觸發成交量抓取（volume-day workflow）；分支上已經有的成交量檔照用")
     ap.add_argument("--anchor", help="日期窗最後一天 YYYY-MM-DD（測試用；預設台北今天）")
     ap.add_argument("--now", help="'YYYY-MM-DD HH:MM' 台北時間（測試用）")
     a = ap.parse_args()
@@ -126,6 +185,18 @@ def main():
         ok, msg = fetch(tw_repo, TW_DATA_BRANCH)
         if not ok:
             notes.append(f"台海期權資料分支 fetch 失敗（{msg}），改用本機已有的版本")
+        # 成交量：開發分支上有 volume-day workflow 才會做（還沒推上去＝這一段完全不動作）
+        ok, msg = fetch(tw_repo, VOL_BRANCH)
+        if not ok:
+            notes.append(f"成交量檔所在分支 fetch 失敗（{msg}），改用本機已有的版本")
+        elif not a.no_volume_fill and has_volume_workflow(tw_repo, f"origin/{VOL_BRANCH}"):
+            slug = repo_slug(tw_repo)
+            if slug:
+                ok_v, msg_v = kick_volume_fill(slug)
+                notes.append(f"成交量抓取（GitHub Actions）：{msg_v}")
+                fetch(tw_repo, VOL_BRANCH)           # workflow 會把新的成交量檔推回這個分支，再 fetch 一次
+            else:
+                notes.append("認不出 TW-strong 的 GitHub 網址，沒觸發成交量抓取")
     mkt_ref, tw_ref = "origin/main", f"origin/{TW_DATA_BRANCH}"
     try:
         mkt_sha, mkt_ts = head_info(mkt_repo, mkt_ref)
@@ -145,6 +216,17 @@ def main():
     for tag, miss in (("Market-", miss_m), ("TW-strong", miss_t)):
         if miss:
             notes.append(f"{tag} 快照缺這些路徑：{', '.join(miss)}")
+    # 成交量檔（選填；攤不出來就當沒有，選股表那兩欄顯示「—」）
+    vol_dir = HERE / "_snap" / "vol"
+    try:
+        miss_v = snapshot(tw_repo, f"origin/{VOL_BRANCH}", VOL_PATHS, vol_dir)
+    except Exception as e:
+        miss_v = VOL_PATHS
+        shutil.rmtree(vol_dir, ignore_errors=True)
+        notes.append(f"成交量檔快照失敗（{type(e).__name__}），選股表沒有成交量")
+    else:
+        if miss_v and has_volume_workflow(tw_repo, f"origin/{VOL_BRANCH}"):
+            notes.append("成交量檔還沒有（volume-day 沒跑成功？），選股表沒有成交量")
 
     src = {"Market- main": f"{mkt_sha}（{tpe(mkt_ts)}）", "台海期權資料分支": f"{tw_sha}（{tpe(tw_ts)}）"}
     cmd = [sys.executable, str(HERE / "build_data.py"), "--mkt", str(HERE / "_snap" / "mkt"), "--tw", str(HERE / "_snap" / "tw"),
@@ -153,6 +235,8 @@ def main():
         cmd += ["--anchor", a.anchor]
     if a.now:
         cmd += ["--now", a.now]
+    if vol_dir.is_dir() and any(vol_dir.rglob("*.json")):
+        cmd += ["--vol", str(vol_dir)]
     p = run(cmd, HERE)
     print(p.stdout.rstrip())
     if p.stderr.strip():
@@ -209,6 +293,9 @@ def main():
         new_today = sum(1 for r in json.loads((out / "research.json").read_text(encoding="utf-8")) if r["d"] == meta["anchor"])
     except Exception:
         pass
+    vs = meta.get("vol") or {}
+    if vs:       # 選股表有成交量的檔數（最近兩個有報告的日子）
+        notes.append("選股表成交量：" + "、".join(f"{d[5:]} {v[0]}/{v[1]} 檔" for d, v in list(vs.items())[-2:]))
 
     for n in notes:
         print("NOTE", n)
