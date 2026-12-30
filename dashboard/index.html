@@ -14,6 +14,7 @@
   --up:#c21f35; --up-text:#c21f35; --up-soft:#fdeaec;
   --dn:#17a56b; --dn-text:#0b7a50; --dn-soft:#e2f4ec;
   --warn-text:#8a5300; --warn-soft:#fff1d6;
+  --ma5:#d98200; --ma20:#8250df;
   --r:12px;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
@@ -22,14 +23,14 @@
   --accent:#7d9cff; --accent-soft:#1d2a4d; --accent-ink:#0d1117;
   --up:#dd4257; --up-text:#ff7d8b; --up-soft:#3a1c23;
   --dn:#32b87c; --dn-text:#4fd49a; --dn-soft:#12332a;
-  --warn-text:#f0b45a; --warn-soft:#3a2d12; color-scheme:dark}}
+  --warn-text:#f0b45a; --warn-soft:#3a2d12; --ma5:#f5b83d; --ma20:#b794f6; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0d1117; --surface:#161b23; --surface2:#1b212b; --ink:#e8ecf2; --ink2:#c1c9d6; --muted:#93a0b4;
   --line:#262e3a; --line2:#1e2530; --grid:#232b36; --axis:#7d8aa0;
   --accent:#7d9cff; --accent-soft:#1d2a4d; --accent-ink:#0d1117;
   --up:#dd4257; --up-text:#ff7d8b; --up-soft:#3a1c23;
   --dn:#32b87c; --dn-text:#4fd49a; --dn-soft:#12332a;
-  --warn-text:#f0b45a; --warn-soft:#3a2d12; color-scheme:dark}
+  --warn-text:#f0b45a; --warn-soft:#3a2d12; --ma5:#f5b83d; --ma20:#b794f6; color-scheme:dark}
 
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.5;
@@ -460,25 +461,52 @@ async function pageFutures(root) {
   const hoverCb = { hover: (b, i) => setReadout(b) };
   const chart = mountChart(chartHost, () => curSpec || { domain: [0, 1], bars: [] }, hoverCb);
 
+  /* 均線：5MA／20MA ＝ 最近 5／20 根 K 棒收盤價的平均（日K＝5／20 個交易日）。
+     盤中圖接續前一個交易日同盤別的 K 棒（開盤第一根就有值）；前面沒有資料的部分，要湊滿根數那一根才開始畫。 */
+  const MAS = [{ n: 5, key: 'ma5', label: '5MA', color: 'var(--ma5)' }, { n: 20, key: 'ma20', label: '20MA', color: 'var(--ma20)' }];
+  function priorCloses(need, s0, tf, sess) {
+    let out = [], i = dayRecs.findIndex(r => r.d === S.date);
+    while (out.length < need && i > 0) {
+      i--;
+      const r = sess === 'day' ? dayRecs[i] : recOf(dayRecs[i].d, sess);
+      if (!r) break;
+      out = aggregate(r.bars, s0, tf, r.src === 'mkt').map(a => a.c).concat(out);
+    }
+    return out;
+  }
+  function withMA(bars, prior) {
+    const closes = prior.concat(bars.map(b => b.c)), off = prior.length;
+    const lines = MAS.map(m => ({ label: m.label, color: m.color, w: 1.4, pts: [] }));
+    bars.forEach((b, i) => MAS.forEach((m, k) => {
+      const j = off + i;
+      if (j + 1 < m.n) { b[m.key] = null; return; }
+      let s = 0;
+      for (let q = j - m.n + 1; q <= j; q++) s += closes[q];
+      b[m.key] = s / m.n;
+      lines[k].pts.push({ x: b.x, y: b[m.key] });
+    }));
+    return lines;
+  }
   function futSpec() {
     const rec = recOf(S.date, S.sess);
     if (!rec) return null;
     if (S.tf === 'D') {
       const bars = dayRecs.map((r, i) => ({ x: i, w: 1, o: r.o, h: r.h, l: r.l, c: r.c, d: r.d, pc: r.pc }));
-      const idx = bars.findIndex(b => b.d === S.date), every = Math.ceil(bars.length / 8);
-      return { kind: S.type === 'line' ? 'line' : 'candle', domain: [-0.5, bars.length - 0.5], bars, label: '近月期貨日K',
+      const idx = bars.findIndex(b => b.d === S.date), every = Math.ceil(bars.length / 8), lines = withMA(bars, []);
+      return { kind: S.type === 'line' ? 'line' : 'candle', domain: [-0.5, bars.length - 0.5], bars, lines, label: '近月期貨日K',
         ticks: bars.filter((_, i) => i % every === 0).map(b => ({ x: b.x, label: md(b.d) })), refs: [],
         band: idx >= 0 ? { x0: idx - 0.5, x1: idx + 0.5 } : null, mode: 'D' };
     }
     const [s0, s1] = S.sess === 'day' ? [525, 825] : [900, 1740], tf = S.tf;
     const bars = aggregate(rec.bars, s0, tf, rec.src === 'mkt').map(a => ({ x: a.t0 + tf / 2, w: tf, t0: a.t0, t1: a.t0 + tf, o: a.o, h: a.h, l: a.l, c: a.c }));
+    const lines = withMA(bars, priorCloses(Math.max(...MAS.map(m => m.n)) - 1, s0, tf, S.sess));
     const step = tf <= 15 ? 30 : 60, ticks = [];
     for (let m = Math.ceil(s0 / step) * step; m <= s1; m += step) ticks.push({ x: m, label: hhmm(m) });
     const refs = [];
     if (rec.pc) refs.push({ y: rec.pc, label: `前收 ${fmt(rec.pc)}`, dash: true });
     const markers = (rec.ev || []).filter(e => e.p != null && e.m >= s0 && e.m <= s1 && e.k !== '盤面' && e.k !== '補錄')
       .map(e => ({ x: e.m, y: e.p, shape: markerShape(e), title: `${hhmm(e.m)} ${e.k}${e.dr ? (e.dr === 'S' ? '（空）' : '（多）') : ''} ${fmt(e.p)}` }));
-    return { kind: S.type === 'line' ? 'line' : 'candle', domain: [s0, s1], bars, ticks, refs, markers, label: `${dlabel(S.date)}${S.sess === 'night' ? '夜盤' : '日盤'} ${tf} 分${S.type === 'line' ? '折線' : 'K棒'}`, mode: 'I', rec };
+    return { kind: S.type === 'line' ? 'line' : 'candle', domain: [s0, s1], bars, lines, ticks, refs, markers, label: `${dlabel(S.date)}${S.sess === 'night' ? '夜盤' : '日盤'} ${tf} 分${S.type === 'line' ? '折線' : 'K棒'}`, mode: 'I', rec };
   }
   function taiexSpec() {
     const bars = tx.map((r, i) => ({ x: i, w: 1, c: r.c, d: r.d, r }));
@@ -509,6 +537,7 @@ async function pageFutures(root) {
       if (S.type === 'candle') { kv('開', fmt(bar.o)); kv('高', fmt(bar.h)); kv('低', fmt(bar.l)); }
       kv('收', fmt(bar.c), pc ? dirc(bar.c - pc) : '');
       if (pc) kv('較前收', `${sfmt(bar.c - pc)}（${sfmt((bar.c / pc - 1) * 100, 2)}%）`, dirc(bar.c - pc));
+      for (const m of MAS) if (bar[m.key] != null) items.push(el('span', null, el('span', { class: 'k', style: 'color:' + m.color }, m.label), el('b', null, fmt(bar[m.key], 1))));
       if (sp.mode === 'I') {
         const evs = (rec.ev || []).filter(e => e.m >= bar.t0 && e.m < bar.t1 && e.k !== '盤面');
         if (evs.length) kv('訊號', evs.map(e => `${e.k}${e.dr ? (e.dr === 'S' ? '空' : '多') : ''} ${fmt(e.p)}`).join('、'));
@@ -525,7 +554,7 @@ async function pageFutures(root) {
     }
     const rows = spec.bars.slice().reverse();
     tableBox.replaceChildren(table([{ h: spec.mode === 'D' ? '日期' : '時間', v: b => spec.mode === 'D' ? dlabel(b.d) : `${hhmm(b.t0)}–${hhmm(b.t1)}` }, { h: '開', cls: 'num', v: b => fmt(b.o) }, { h: '高', cls: 'num', v: b => fmt(b.h) },
-      { h: '低', cls: 'num', v: b => fmt(b.l) }, { h: '收', cls: 'num', v: b => fmt(b.c) }, { h: '漲跌', cls: 'num', v: b => (b.pc ? pctCell((b.c / b.pc - 1) * 100) : '—') }], rows.slice(0, 400)));
+      { h: '低', cls: 'num', v: b => fmt(b.l) }, { h: '收', cls: 'num', v: b => fmt(b.c) }, { h: '5MA', cls: 'num', v: b => fmt(b.ma5, 1) }, { h: '20MA', cls: 'num', v: b => fmt(b.ma20, 1) }, { h: '漲跌', cls: 'num', v: b => (b.pc ? pctCell((b.c / b.pc - 1) * 100) : '—') }], rows.slice(0, 400)));
   }
   tableToggle.addEventListener('click', () => {
     const on = tableBox.hidden; tableBox.hidden = !on; chartHost.hidden = on; legend.hidden = on;
@@ -607,8 +636,11 @@ async function pageFutures(root) {
     curSpec = isT ? taiexSpec() : futSpec();
     legend.replaceChildren();
     if (isT) legend.append(el('span', null, el('i', { style: 'border-color:var(--accent)' }), '收盤'), el('span', null, el('i', { style: 'border-color:var(--axis);border-top-style:dashed' }), '月線'), el('span', null, el('i', { style: 'border-color:var(--warn-text);border-top-style:dashed' }), '季線'), el('span', null, el('i', { style: 'border-color:var(--ink2);border-top-style:dotted' }), '年線'), el('span', null, el('em', { style: 'background:var(--up);opacity:.6' }), '成交值（紅＝收高、綠＝收低）'));
-    else if (S.type === 'candle') legend.append(el('span', null, el('em', { style: 'background:var(--up)' }), '上漲（收高於開）'), el('span', null, el('em', { style: 'background:var(--dn)' }), '下跌（收低於開）'),
-      S.tf === 'D' ? el('span', null, el('em', { style: 'background:var(--accent);opacity:.25' }), '選取的日期') : el('span', null, '▲▼ 進場／加碼　◆ 出場　✕ 停損'));
+    else {
+      if (S.type === 'candle') legend.append(el('span', null, el('em', { style: 'background:var(--up)' }), '上漲（收高於開）'), el('span', null, el('em', { style: 'background:var(--dn)' }), '下跌（收低於開）'),
+        S.tf === 'D' ? el('span', null, el('em', { style: 'background:var(--accent);opacity:.25' }), '選取的日期') : el('span', null, '▲▼ 進場／加碼　◆ 出場　✕ 停損'));
+      legend.append(...MAS.map(m => el('span', null, el('i', { style: 'border-color:' + m.color }), m.label)));
+    }
     const ctl = chart.redraw();
     setReadout(null);
     if (!tableBox.hidden) buildTable(curSpec);
@@ -617,7 +649,8 @@ async function pageFutures(root) {
     noteBox.replaceChildren();
     if (isT) noteBox.append(el('b', null, '加權指數目前只有收盤價。'), '系統沒有存加權指數的盤中分時資料，也沒有開高低，所以這裡只能畫日線收盤與月、季、年線（盤後報告從 ' + md(tx[0].d) + ' 起才有這幾條線；當天的成交值與漲跌家數要等隔天才有）。要看盤中走勢與 K 棒，需要新增抓取，請告訴我。');
     else noteBox.append(el('b', null, `${PROD[S.prod].name}與台指期、小台、微台共用同一條近月報價。`), '三種合約追蹤同一個指數，價格走勢相同，差別只在每點金額（200／50／10 元）；這版資料檔只存了一條，所以切換商品只會改變金額換算。',
-      recOf(S.date, S.sess) && recOf(S.date, S.sess).src === 'mkt' ? el('span', null, ' 這一天是盤中輪詢取樣（約每 20～60 秒到數分鐘一筆），K 棒比較稀疏；期交所逐筆檔 12/17 起還沒下載。') : el('span', null, ' 這一天是期交所逐筆成交（20 秒取樣）。'));
+      recOf(S.date, S.sess) && recOf(S.date, S.sess).src === 'mkt' ? el('span', null, ' 這一天是盤中輪詢取樣（約每 20～60 秒到數分鐘一筆），K 棒比較稀疏；期交所逐筆檔 12/17 起還沒下載。') : el('span', null, ' 這一天是期交所逐筆成交（20 秒取樣）。'),
+      el('span', null, ' 5MA、20MA＝最近 5、20 根 K 棒收盤價的平均；盤中圖接續前一個交易日同盤別的 K 棒，所以開盤第一根就有值，更早沒有資料的部分要湊滿根數才開始畫。'));
   }
   head.append(ctrl, el('div', { style: 'height:8px' }), ctrl3, el('div', { style: 'height:8px' }), ctrl2, readout, chartHost, tableBox, legend, noteBox);
   root.replaceChildren(head, tilesCard, evCard, ledCard);
