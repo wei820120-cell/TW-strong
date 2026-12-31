@@ -138,12 +138,26 @@ svg .volbar.up{fill:var(--up);opacity:.55} svg .volbar.dn{fill:var(--dn);opacity
 .tabbar{display:none}
 .skel{color:var(--muted);padding:40px 0;text-align:center}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* 每日會議頁：頭像、對話泡泡、各組發言卡片 */
+.av{--c:#566782;flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--c);color:#fff;font-size:12px;font-weight:600;line-height:1}
+.av.lg{width:34px;height:34px;font-size:15px}
+.say{display:flex;gap:10px;align-items:flex-start}
+.bubble{background:var(--accent-soft);color:var(--ink);border-radius:4px 14px 14px 14px;padding:10px 14px;font-size:14px;white-space:pre-line;overflow-wrap:anywhere;min-width:0}
+.sub{margin:14px 0 2px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.bul{margin:6px 0 0;padding-left:20px} .bul li{margin:4px 0;overflow-wrap:anywhere}
+.mt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+.gcard{background:var(--surface2);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;min-width:0}
+.gcard h3{margin:0 0 6px;font-size:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gcard.none{opacity:.82}
+.said{margin:0;color:var(--ink2);font-size:13px;white-space:pre-line;overflow-wrap:anywhere}
+.said.muted{color:var(--muted)}
+.gcard .bul{padding-left:16px;font-size:12.5px}
 
 @media (max-width:900px){
   .app{grid-template-columns:minmax(0,1fr);gap:0;padding-top:8px;padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
   .rail{display:none}
   .page-head h1{font-size:19px}
-  .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);
+  .tabbar{display:grid;grid-template-columns:repeat(6,1fr);position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);
     border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
   .tabbar button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 2px;border-radius:8px;
     font-size:11.5px;color:var(--muted);font-weight:500}
@@ -151,6 +165,7 @@ svg .volbar.up{fill:var(--up);opacity:.55} svg .volbar.dn{fill:var(--dn);opacity
   .bigprice .p{font-size:26px}
   .card{padding:12px}
 }
+@media (max-width:360px){.tabbar button{font-size:10.5px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 
@@ -223,6 +238,7 @@ const icon = name => {
     news: 'M5 4h11a2 2 0 012 2v12a2 2 0 01-2 2H5zM8.5 8.5h6M8.5 12h6M8.5 15.5h3.5',
     research: 'M9 3h6M10 3v6.2L5.2 17.3A2 2 0 007 20.3h10a2 2 0 001.8-3L14 9.2V3M8.5 14h7',
     picks: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 16.5a4.5 4.5 0 100-9 4.5 4.5 0 000 9zM12 12.5v-.01',
+    meeting: 'M5 4.5h14a2 2 0 012 2v8a2 2 0 01-2 2h-6.5L8 20.5v-4H5a2 2 0 01-2-2v-8a2 2 0 012-2zM7.5 9h9M7.5 12.5h5.5',
   }[name];
   return sv('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, sv('path', { d: p }));
 };
@@ -911,6 +927,101 @@ async function pagePicks(root) {
   render();
 }
 
+/* ───────── 頁面：每日會議 ───────── */
+// 資料：data/meeting.json（統籌每天整理、只放私人 Artifact、不進版控；格式見 dashboard/meeting_check.py）。檔案不存在＝還沒開過會，顯示空狀態。
+const MT_GROUPS = [   // 發言順序與頭像顏色；資料裡沒列到的 id 照原文顯示
+  { id: 'futures', name: '台海期權', c: '#3b6de0' }, { id: 'trade', name: '進出場', c: '#0b7a66' }, { id: 'news', name: '新聞組', c: '#b04a22' },
+  { id: 'research', name: '研究組', c: '#7a45d6' }, { id: 'picks', name: '選股組', c: '#b3277a' }, { id: 'learn', name: '學習組', c: '#8a6a00' },
+  { id: 'lead', name: '統籌', c: '#1f4fd1' },
+];
+const MT_GSTATE = { idea: ['有想法', 'acc'], same: ['照舊', ''], busy: ['忙碌中', 'warn'], wait: ['等你決定', 'warn'], none: ['還沒回覆', ''] };
+const MT_ISTATE = { new: ['新提出', 'acc'], talking: ['討論中', 'acc'], wait: ['等你決定', 'warn'], queued: ['排入待辦', ''], done: ['已完成', ''], shelved: ['暫緩', ''] };
+const MT_OPEN = ['new', 'talking', 'wait', 'queued'];
+async function pageMeeting(root) {
+  let data = null;
+  try { data = await load('meeting'); } catch (e) { data = null; }
+  const meetings = ((data && data.meetings) || []).slice().sort((a, b) => b.d.localeCompare(a.d));
+  const ideas = (data && data.ideas) || [];
+  if (!meetings.length && !ideas.length) {
+    root.replaceChildren(el('div', { class: 'card' }, el('div', { class: 'empty' }, '還沒有會議紀錄。統籌每天傍晚會向各組收集想法，整理好之後跟每日報告一起更新在這裡。')));
+    return;
+  }
+  const gInfo = id => MT_GROUPS.find(g => g.id === id) || { id, name: String(id), c: '#566782' };
+  const ideaById = new Map(ideas.map(i => [i.id, i]));
+  const istate = s => MT_ISTATE[s] || ['—', ''];
+  const tagChip = t => chip(t, t === '想法' ? 'acc' : 'warn');
+  const av = (id, big) => el('span', { class: 'av' + (big ? ' lg' : ''), 'aria-hidden': 'true', style: `--c:${gInfo(id).c}` }, gInfo(id).name.slice(0, 1));
+  const days = meetings.map(m => m.d);
+  const S = Object.assign({ day: null, view: 'day', f: 'all' }, store.get('mt', {}));
+  if (S.view !== 'day' && S.view !== 'ideas') S.view = 'day';
+  if (!['all', 'open', 'closed'].includes(S.f)) S.f = 'all';
+  if (!days.includes(S.day)) S.day = days[0] || null;
+  const card = el('div', { class: 'card' }), body = el('div'), count = el('span', { class: 'muted' }), hint = el('p', { class: 'hint' });
+  const daySel = select(meetings.map(m => ({ v: m.d, t: `${dlabel(m.d)} · ${(m.groups || []).filter(g => g.state !== 'none').length} 組發言` })), S.day, v => { S.day = v; render(); }, '日期');
+  const prev = el('button', { class: 'btn', type: 'button', 'aria-label': '前一天', onclick: () => step(1) }, '‹'), next = el('button', { class: 'btn', type: 'button', 'aria-label': '後一天', onclick: () => step(-1) }, '›');
+  const step = d => { const i = days.indexOf(S.day) + d; if (i >= 0 && i < days.length) { S.day = days[i]; render(); } };
+  const dgrp = el('span', { class: 'dgrp' }, prev, daySel, next);
+  const viewSeg = seg([{ v: 'day', t: '當天會議' }, { v: 'ideas', t: '想法板' }], S.view, v => { S.view = v; render(); }, '檢視');
+  const fSeg = seg([{ v: 'all', t: '全部' }, { v: 'open', t: '進行中' }, { v: 'closed', t: '已完成／暫緩' }], S.f, v => { S.f = v; render(); }, '想法狀態');
+  function groupCard(g) {
+    const info = gInfo(g.id), none = !MT_GSTATE[g.state] || g.state === 'none', st = MT_GSTATE[g.state] || MT_GSTATE.none;
+    const linked = (g.ideas || []).map(id => ideaById.get(id)).filter(Boolean);
+    return el('div', { class: 'gcard' + (none ? ' none' : '') },
+      el('h3', null, av(g.id), info.name, chip(st[0], st[1])),
+      g.said ? el('p', { class: 'said' + (none ? ' muted' : '') }, g.said) : null,
+      linked.length ? el('ul', { class: 'bul' }, linked.map(i => el('li', null, el('b', null, i.title), ' ', tagChip(i.tag), ' ', chip(istate(i.status)[0], istate(i.status)[1])))) : null);
+  }
+  function renderDay() {
+    const mt = meetings.find(m => m.d === S.day);
+    if (!mt) { count.textContent = ''; body.replaceChildren(el('div', { class: 'card' }, el('div', { class: 'empty' }, '這天沒有會議紀錄'))); return; }
+    const gs = mt.groups || [], asks = mt.asks || [], hl = mt.highlights || [], acts = mt.actions || [];
+    count.textContent = `${gs.filter(g => g.state !== 'none').length} / ${gs.length} 組發言 · 等你處理 ${asks.length} 件`;
+    const cards = [
+      el('div', { class: 'card' }, el('h2', null, '統籌開場', el('small', null, dlabel(mt.d) + (mt.at ? ` · ${mt.at} 整理` : ''))),
+        el('div', { class: 'say' }, av('lead', true), el('div', { class: 'bubble' }, mt.opening || '（這天沒有開場白）')),
+        hl.length ? [el('div', { class: 'sub' }, '今天的重點'), el('ul', { class: 'bul' }, hl.map(t => el('li', null, t)))] : null),
+      el('div', { class: 'card' }, el('h2', null, '各組發言', el('small', null, '大意轉述，不是逐字稿')),
+        gs.length ? el('div', { class: 'mt-grid' }, gs.map(groupCard)) : el('div', { class: 'empty' }, '這天沒有各組發言紀錄')),
+      el('div', { class: 'card' }, el('h2', null, '等你處理', el('small', null, asks.length ? `${asks.length} 件` : '')),
+        asks.length ? el('ul', { class: 'list' }, asks.map(a => el('li', null, el('div', { class: 'row' }, chip(a.kind || '要決定', 'warn'), el('b', null, a.t)),
+          a.ctx ? el('div', { class: 'muted', style: 'margin-top:4px' }, a.ctx) : null,
+          (a.from || []).length ? el('div', { class: 'meta' }, '提出：', a.from.map(id => chip(gInfo(id).name))) : null)))
+          : el('div', { class: 'empty' }, '今天沒有需要你決定的事。')),
+    ];
+    if (acts.length || mt.closing) cards.push(el('div', { class: 'card' }, el('h2', null, '統籌筆記'),
+      acts.length ? [el('div', { class: 'sub', style: 'margin-top:0' }, '今天做了什麼'), el('ul', { class: 'bul' }, acts.map(t => el('li', null, t)))] : null,
+      mt.closing ? el('p', { class: 'note' }, mt.closing) : null));
+    body.replaceChildren(...cards);
+  }
+  function renderIdeas() {
+    const rows = ideas.filter(i => S.f === 'all' || (S.f === 'open') === MT_OPEN.includes(i.status))
+      .sort((a, b) => (b.upd || b.first || '').localeCompare(a.upd || a.first || '') || (b.first || '').localeCompare(a.first || '') || String(a.id).localeCompare(String(b.id)));
+    count.textContent = `${rows.length} 則想法`;
+    if (!rows.length) { body.replaceChildren(el('div', { class: 'card' }, el('div', { class: 'empty' }, '沒有符合的想法'))); return; }
+    body.replaceChildren(el('div', { class: 'card' }, table([
+      { h: '想法', cls: 'wrap', v: i => el('div', null, el('b', null, i.title), i.detail ? el('div', { class: 'muted' }, i.detail) : null) },
+      { h: '提出', v: i => el('span', { class: 'dgrp' }, av(i.from), gInfo(i.from).name) },
+      { h: '類型', v: i => tagChip(i.tag) },
+      { h: '狀態', v: i => chip(istate(i.status)[0], istate(i.status)[1]) },
+      { h: '首次', cls: 'code', v: i => md(i.first) },
+      { h: '更新', cls: 'code', v: i => md(i.upd || i.first) },
+      { h: '統籌看法／進度', cls: 'wrap', v: i => i.note || '' }], rows)));
+  }
+  function render() {
+    store.set('mt', { view: S.view, f: S.f });
+    viewSeg.set(S.view); fSeg.set(S.f); daySel.value = S.day || '';
+    const i = days.indexOf(S.day); prev.disabled = i < 0 || i >= days.length - 1; next.disabled = i <= 0;
+    dgrp.hidden = S.view !== 'day'; fSeg.hidden = S.view !== 'ideas';
+    hint.textContent = (S.view === 'day'
+      ? '每天傍晚統籌向各組收集想法，整理後跟每日報告一起更新；各組的話是大意轉述，不是逐字稿。想法都只是提案，改正式程式、排程或合併都要等你點頭。'
+      : '各組提過的想法和目前的進度，由統籌每天整理；用上面的篩選看進行中或已結束的。') + (data && data.built ? `（最近整理：${data.built}）` : '');
+    if (S.view === 'day') renderDay(); else renderIdeas();
+  }
+  card.append(el('div', { class: 'row' }, viewSeg, fSeg, dgrp, count), hint);
+  root.replaceChildren(card, body);
+  render();
+}
+
 /* ───────── 外殼與路由 ───────── */
 const PAGES = [
   { id: 'futures', label: '台海期權', title: '台海期權', sub: '台指期、小台、微台與加權指數的走勢、K 棒與策略訊號', fn: pageFutures },
@@ -918,6 +1029,7 @@ const PAGES = [
   { id: 'news', label: '新聞組', title: '新聞組', sub: '系統抓到並評分的新聞與公告訊號', fn: pageNews },
   { id: 'research', label: '研究組', title: '研究組', sub: '研究組每天研究出來的標的（受惠／中性／受傷），可選日期、保留近 30 天', fn: pageResearch },
   { id: 'picks', label: '選股組', title: '選股組', sub: '每日強勢標的與逆勢榜，可選日期、保留近 30 天', fn: pagePicks },
+  { id: 'meeting', label: '每日會議', title: '每日會議', sub: '各組每天的想法、統籌的整理，以及等你處理的事；每天跟報告一起更新', fn: pageMeeting },
 ];
 const main = document.getElementById('main'), nav = document.getElementById('nav'), tabbar = document.getElementById('tabbar');
 let meta = null, token = 0;

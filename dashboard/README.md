@@ -13,8 +13,10 @@
 | `volume_fetch.py` | 抓證交所／櫃買最近一個交易日的全部個股成交股數、成交金額 → `volume/<日期>.json`（只用標準函式庫；由 GitHub Actions 跑，雲端工作階段連不到那兩個網站） |
 | `volume/` | `volume_fetch.py` 的輸出：`{"date":…, "rows": {代號: [張, 億]}}`；進版控、保留最新 60 個日期，由 workflow 推回開發分支 |
 | `../.github/workflows/volume-day.yml` | 在 GitHub 上跑 `volume_fetch.py`：`workflow_dispatch`（`refresh.py` 觸發）＋只有改 workflow／腳本時的 push；**沒有排程**（排程要放在預設分支才會跑，這裡刻意不放）；不需要 Secret、不推播 |
-| `dev/make_test.py`、`dev/t1–t4.js` | 本機測試：把 `index.html` 包成完整網頁；Playwright 煙霧測試 |
+| `dev/make_test.py`、`dev/t1–t5.js` | 本機測試：把 `index.html` 包成完整網頁；Playwright 煙霧測試 |
 | `dev/test_volume_fetch.py`、`dev/test_volume_fill.py` | 成交量的單元測試（不連網、不碰 GitHub）：`python3 dashboard/dev/test_volume_fetch.py`、`python3 dashboard/dev/test_volume_fill.py` |
+| `meeting_check.py` | 「每日會議」頁資料（`data/meeting.json`）的格式與禁用內容檢查（email、私人網址、UUID、工作階段 id；欄位字數上限）；發布前跑：`python3 dashboard/meeting_check.py <路徑>`，印 `MEETING OK` 才發布 |
+| `dev/t5.js`、`dev/meeting_fixture.json`、`dev/test_meeting_check.py` | 每日會議頁的 Playwright 測試（用假資料 `meeting_fixture.json`，靠攔截請求餵給頁面）與資料檢查的單元測試：`python3 dashboard/dev/test_meeting_check.py` |
 | `data/`、`_snap/`、`test.html` | 產生物（不進版控） |
 
 ## 每日更新
@@ -24,6 +26,15 @@
 1. `python3 dashboard/refresh.py`（Market- 複本預設找 `/home/user/market-`，其次 `/home/user/-`，也可用 `DASH_MKT_REPO` 或 `--mkt-repo` 指定）：只做唯讀的 `git fetch`（Market- `main`、TW-strong 資料分支 `claude/cool-hamilton-caqjaw`），不推任何 repo、不連別的網站、不推播。唯一的例外是成交量：TW-strong 開發分支上有 `volume-day` workflow 的話，會用 `gh api` 觸發它一次（它在 GitHub 上抓成交量、推回同一個分支），等它跑完再 fetch；沒有 workflow、`gh` 不能用、觸發失敗、逾時都只是一則 NOTE，不擋更新（`--no-volume-fill` 可關掉）。
 2. 看輸出：`REFRESH OK`／`PARTIAL` 才發布；`FAILED` 就不發布（頁面維持上一次的內容）。
 3. 用 Artifact 工具把 `index.html` 與 `data/*.json` 發布到同一個網址（`PUBLISH_*` 那幾行就是參數；`PARTIAL` 時只傳通過檢查的檔案，沒傳的沿用舊檔）。容器重啟後舊的 `Artifact` 工具換成 `mcp__claude-artifacts__*`：先 `get_artifact` 取 `slug`／`base_version`，`list_files` 看現有檔案，再用 `publish_files` 傳 `data/*.json`；`index.html` 有改動時用 `edit_version`（線上那份是標準外框＋本檔＋換行＋`</body></html>`，用 `edit_version` 改最不會蓋掉別人的修改）。
+
+## 每日會議頁（使用者 2026-12-31 要求）
+
+側邊選單最後一項「每日會議」（手機底部分頁列變 6 欄）。內容是統籌（金融商品工作階段）每天向各組收集想法後整理的會議紀錄：**當天會議**（統籌開場白、今天的重點、各組發言大意、等使用者處理的事、統籌筆記）與**想法板**（各組提過的想法與進度，跨天累積，可篩進行中／已完成暫緩）。
+
+- 資料是 `data/meeting.json`，格式見 `meeting_check.py` 開頭的說明；頁面讀不到這個檔（還沒開過會）就顯示空狀態，不當錯誤。
+- **這個檔不進版控**：會議紀錄含使用者的待決事項與各組內部討論，只放私人 Artifact（用 Artifact 工具發布成 `data/meeting.json`）；工作副本放在工作階段的暫存資料夾。TW-strong 是公開 repo，不要把會議紀錄、私人頁面網址放進來；學習組的課程內容只留結論，不留原文。
+- 每天流程：台北 18:21 統籌向各組發徵集訊息 → 各組回覆（一至三句白話，19:10 前）→ 19:23 每日更新時統籌整理成 `meeting.json`、跑 `meeting_check.py`、跟其他資料檔一起發布（`PUBLISH_FILES` 之外多一個 `data/meeting.json`）。保留最近 30 天會議，想法板留到結案後一段時間再移除。
+- 各組的話一律是**大意轉述**，不是逐字稿；沒回覆的組顯示「還沒回覆」，不編造。
 
 ## 資料窗
 
