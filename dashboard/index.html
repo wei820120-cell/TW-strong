@@ -819,7 +819,7 @@ async function pageResearch(root) {
 async function pagePicks(root) {
   const pk = await load('picks');
   const days = pk.map(p => p.d).sort().reverse();
-  const S = Object.assign({ day: days[0], view: 'picks', sort: 'sc', desc: true }, store.get('pk', {}));
+  const S = Object.assign({ day: days[0], view: 'picks', sort: 'sc', desc: true, msort: 'cnt', mdesc: true }, store.get('pk', {}));
   if (!days.includes(S.day)) S.day = days[0];
   const card = el('div', { class: 'card' }), body = el('div'), count = el('span', { class: 'muted' });
   const daySel = select(days.map(d => ({ v: d, t: `${dlabel(d)} · ${pk.find(p => p.d === d).picks.length} 檔` })), S.day, v => { S.day = v; render(); }, '日期');
@@ -827,16 +827,38 @@ async function pagePicks(root) {
   const step = d => { const i = days.indexOf(S.day) + d; if (i >= 0 && i < days.length) { S.day = days[i]; render(); } };
   const viewSeg = seg([{ v: 'picks', t: '今日強勢標的' }, { v: 'contra', t: '逆勢榜' }, { v: 'multi', t: '近 30 天重複出現' }], S.view, v => { S.view = v; render(); }, '檢視');
   const sorter = k => { if (S.sort === k) S.desc = !S.desc; else { S.sort = k; S.desc = true; } render(); };
+  const msorter = k => { if (S.msort === k) S.mdesc = !S.mdesc; else { S.msort = k; S.mdesc = true; } render(); };
   const nm = r => el('span', null, el('span', { class: 'code' }, r.c + ' '), r.n);
-  const sortRows = (rows) => rows.slice().sort((a, b) => { const x = a[S.sort], y = b[S.sort]; const d = (typeof x === 'string' || typeof y === 'string') ? String(x || '').localeCompare(String(y || '')) : ((x ?? -1e9) - (y ?? -1e9)); return S.desc ? -d : d; });
+  const sortRows = (rows, key = S.sort, desc = S.desc) => rows.slice().sort((a, b) => { const x = a[key], y = b[key]; const d = (typeof x === 'string' || typeof y === 'string') ? String(x || '').localeCompare(String(y || '')) : ((x ?? -1e9) - (y ?? -1e9)); return desc ? -d : d; });
+  /* 出現次數＝這一檔出現在「今日強勢標的」名單的交易日數。休市日（週六日、國定假日）系統也會重跑一份報告，內容是前一個交易日的行情：
+     落在週末，或跟前一份重疊 ≥ 3 檔、其中八成以上漲跌%完全相同，就併進前一個交易日、不另算一天。 */
+  const asc = days.slice().reverse(), byDay = new Map(pk.map(p => [p.d, p.picks])), tkey = {};
+  asc.forEach((d, i) => {
+    const pm = new Map((i ? byDay.get(asc[i - 1]) : []).map(r => [r.c, r.chg])), both = byDay.get(d).filter(r => r.chg != null && pm.has(r.c));
+    const weekend = [0, 6].includes(new Date(d + 'T12:00:00').getDay()), same = both.filter(r => pm.get(r.c) === r.chg).length;
+    tkey[d] = i && (weekend || (both.length >= 3 && same >= both.length * 0.8)) ? tkey[asc[i - 1]] : d;
+  });
+  const tdays = [...new Set(asc.map(d => tkey[d]))];   // 交易日，由舊到新
+  const hist = new Map();   // 代號 → { c, n, days: 出現過的交易日, sc: 分數合計, rows: 上榜筆數, chg: 最大單日漲幅 }
+  for (const p of pk) for (const r of p.picks) {
+    let a = hist.get(r.c); if (!a) hist.set(r.c, a = { c: r.c, n: r.n, days: new Set(), sc: 0, rows: 0, chg: -1e9 });
+    a.days.add(tkey[p.d]); a.sc += r.sc || 0; a.rows++; a.chg = Math.max(a.chg, r.chg ?? -1e9);
+  }
+  /* seen(代號, D, n)：到 D 所在的交易日為止，最近 n 個交易日內出現幾天；省略 n＝資料裡保留的全部（近 30 天） */
+  const seen = (c, D, n) => { const k = tkey[D], from = tdays[n ? Math.max(0, tdays.indexOf(k) - n + 1) : 0]; return [...hist.get(c).days].filter(d => d >= from && d <= k).length; };
   function renderPicks(rec) {
-    const rows = sortRows(rec.picks);
+    const rows = sortRows(rec.picks.map(r => {
+      const n = seen(r.c, rec.d), rep = n >= 2;   // 只有重複出現（≥ 2 次）的才算 5／10／20 天；其餘留空，排序時排最後
+      return { ...r, cnt: n, c5: rep ? seen(r.c, rec.d, 5) : null, c10: rep ? seen(r.c, rec.d, 10) : null, c20: rep ? seen(r.c, rec.d, 20) : null };
+    }));
     count.textContent = `${rows.length} 檔，報告 ${rec.gen || ''} 產生`;
     body.replaceChildren(rows.length ? table([
       { h: '標的', v: nm, sticky: true, sortBy: 'c' }, { h: '漲跌%', cls: 'num', v: r => pctCell(r.chg), sortBy: 'chg' }, { h: '量比', cls: 'num', v: r => fmt(r.vr, 1), sortBy: 'vr' },
       { h: '成交量(張)', cls: 'num', v: r => fmt(r.vol), sortBy: 'vol' }, { h: '成交(億)', cls: 'num', v: r => fmt(r.amt, 1), sortBy: 'amt' },
       { h: '法人(億)', cls: 'num', v: r => r.inst == null ? '' : el('span', { class: dirc(r.inst) }, sfmt(r.inst, 1)), sortBy: 'inst' },
-      { h: '分數', cls: 'num', v: r => el('span', null, el('span', { class: 'bar', style: `width:${Math.min(60, (r.sc || 0) * 2.4)}px` }), fmt(r.sc, 1)), sortBy: 'sc' }, { h: '近5日%', cls: 'num', v: r => pctCell(r.r5, 1), sortBy: 'r5' },
+      { h: '分數', cls: 'num', v: r => el('span', null, el('span', { class: 'bar', style: `width:${Math.min(60, (r.sc || 0) * 2.4)}px` }), fmt(r.sc, 1)), sortBy: 'sc' },
+      { h: '出現次數', cls: 'num', v: r => fmt(r.cnt), sortBy: 'cnt' }, { h: '5天內', cls: 'num', v: r => fmt(r.c5), sortBy: 'c5' }, { h: '10天內', cls: 'num', v: r => fmt(r.c10), sortBy: 'c10' }, { h: '20天內', cls: 'num', v: r => fmt(r.c20), sortBy: 'c20' },
+      { h: '近5日%', cls: 'num', v: r => pctCell(r.r5, 1), sortBy: 'r5' },
       { h: '股票期貨', v: r => r.fut && r.fut !== '無' ? chip(r.fut, 'acc') : el('span', { class: 'muted' }, '無') }, { h: '理由', cls: 'wrap', v: r => clampCell(r.why) }, { h: '族群／題材', cls: 'wrap', v: r => clampCell((r.grp || '').replace(/研究:/g, '')) },
       { h: '新聞', cls: 'wrap', v: r => clampCell(r.news) }, { h: '警示', v: r => r.warn ? chip(r.warn, 'warn') : '' }], rows, { sort: S.sort, desc: S.desc, onSort: sorter }) : el('div', { class: 'empty' }, '這一天沒有強勢標的'));
   }
@@ -850,12 +872,15 @@ async function pagePicks(root) {
       { h: '類型', v: r => r.typ ? chip(r.typ) : '' }, { h: '原因', cls: 'wrap', v: r => r.why ? clampCell((r.why.t ? r.why.t + '：' : '') + (r.why.x || '')) : '' }, { h: '備註', cls: 'wrap', v: r => clampCell(r.note) }], rows, { sort: S.sort, desc: S.desc, onSort: sorter }));
   }
   function renderMulti() {
-    const m = new Map();
-    for (const p of pk) for (const r of p.picks) { let a = m.get(r.c); if (!a) m.set(r.c, a = { c: r.c, n: r.n, days: [], sc: 0, chg: -1e9 }); a.days.push(p.d); a.sc += r.sc || 0; a.chg = Math.max(a.chg, r.chg ?? -1e9); }
-    const rows = [...m.values()].filter(a => a.days.length >= 2).map(a => ({ ...a, cnt: a.days.length, avg: a.sc / a.days.length, last: a.days.slice().sort().reverse()[0] })).sort((a, b) => b.cnt - a.cnt || b.avg - a.avg).slice(0, 80);
-    count.textContent = `${rows.length} 檔（出現 ≥ 2 天）`;
-    body.replaceChildren(table([{ h: '標的', v: nm, sticky: true }, { h: '出現天數', cls: 'num', v: r => r.cnt }, { h: '平均分數', cls: 'num', v: r => fmt(r.avg, 1) }, { h: '最大單日漲幅', cls: 'num', v: r => pctCell(r.chg, 2) }, { h: '最近一次', v: r => md(r.last), cls: 'code' },
-      { h: '出現日期', cls: 'wrap', v: r => r.days.slice().sort().map(md).join('、') }], rows));
+    const lastN = n => new Set(tdays.slice(-n)), in5 = lastN(5), in10 = lastN(10), in20 = lastN(20), within = (a, s) => [...a.days].filter(d => s.has(d)).length;   // 最近 5／10／20 個交易日
+    const all = [...hist.values()].filter(a => a.days.size >= 2).map(a => ({ ...a, cnt: a.days.size, avg: a.sc / a.rows, last: [...a.days].sort().pop(),
+      c5: within(a, in5), c10: within(a, in10), c20: within(a, in20) })).sort((a, b) => b.cnt - a.cnt || b.avg - a.avg);
+    const rows = sortRows(all, S.msort, S.mdesc).slice(0, 80);   // 先照出現天數、平均分數排好，再依點的欄位穩定排序（同分維持原順序）
+    count.textContent = `${all.length} 檔（出現 ≥ 2 天）` + (all.length > rows.length ? `，只列前 ${rows.length} 檔` : '');
+    body.replaceChildren(table([{ h: '標的', v: nm, sticky: true, sortBy: 'c' }, { h: '出現天數', cls: 'num', v: r => r.cnt, sortBy: 'cnt' },
+      { h: '5天內', cls: 'num', v: r => r.c5, sortBy: 'c5' }, { h: '10天內', cls: 'num', v: r => r.c10, sortBy: 'c10' }, { h: '20天內', cls: 'num', v: r => r.c20, sortBy: 'c20' },
+      { h: '平均分數', cls: 'num', v: r => fmt(r.avg, 1), sortBy: 'avg' }, { h: '最大單日漲幅', cls: 'num', v: r => pctCell(r.chg, 2), sortBy: 'chg' }, { h: '最近一次', v: r => md(r.last), cls: 'code', sortBy: 'last' },
+      { h: '出現日期', cls: 'wrap', v: r => [...r.days].sort().map(md).join('、') }], rows, { sort: S.msort, desc: S.mdesc, onSort: msorter }));
   }
   function render() {
     store.set('pk', { view: S.view });
@@ -866,7 +891,7 @@ async function pagePicks(root) {
     if (S.view === 'picks') renderPicks(rec); else if (S.view === 'contra') renderContra(rec); else renderMulti();
   }
   card.append(el('div', { class: 'row' }, viewSeg, prev, daySel, next, count),
-    el('p', { class: 'hint' }, '分數＝量比、法人買超、新聞題材、漲價、族群資金流入加總（當天下跌打五折）。點欄位名稱可排序。資料來自每日盤後報告，保留近 30 天。成交量(張)、成交(億)＝證交所／櫃買官方盤後行情，沒有資料的日子顯示「—」。'), body);
+    el('p', { class: 'hint' }, '分數＝量比、法人買超、新聞題材、漲價、族群資金流入加總（當天下跌打五折）。點欄位名稱可排序。資料來自每日盤後報告，保留近 30 天。成交量(張)、成交(億)＝證交所／櫃買官方盤後行情，沒有資料的日子顯示「—」。出現次數＝這一檔近 30 天內上榜的交易日數（含所選那一天；週末、休市日重跑的報告併進前一個交易日）；5天內、10天內、20天內＝其中最近 5／10／20 個交易日上榜幾天（出現 2 次以上才顯示，算的是出現幾天，不是漲幅）。'), body);
   root.replaceChildren(card);
   render();
 }
